@@ -1,0 +1,39 @@
+name: Sync Job Listings
+
+on:
+  schedule:
+    # Twice daily: 02:30 UTC (08:00 IST) and 14:30 UTC (20:00 IST).
+    # Note: GitHub disables scheduled workflows after 60 days without repo commits.
+    - cron: "30 2,14 * * *"
+  workflow_dispatch: # Allows manual one-click runs from the Actions tab.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-jobs
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run permitted collectors and sync to Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+        run: npm run collect

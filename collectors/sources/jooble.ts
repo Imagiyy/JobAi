@@ -40,7 +40,9 @@ const DEFAULT_QUERIES = [
   { keywords: "internship", location: "India", page: 1 },
   { keywords: "fresher", location: "India", page: 1 },
   { keywords: "marketing intern", location: "India", page: 1 },
-  { keywords: "freelance", location: "India", page: 1 },
+  { keywords: "hr finance intern", location: "India", page: 1 },
+  { keywords: "content writer freelance", location: "India", page: 1 },
+  { keywords: "part time", location: "India", page: 1 },
 ];
 
 export const joobleConnector: SourceConnector = {

@@ -1,16 +1,22 @@
 import { syncConnectorResultToSupabase } from "./dbSync";
 import { loadEnvLocalIfPresent } from "./env";
+import { ashbyConnector } from "./sources/ashby";
 import { greenhouseConnector } from "./sources/greenhouse";
 import { himalayasConnector } from "./sources/himalayas";
 import { jobicyConnector } from "./sources/jobicy";
 import { joobleConnector } from "./sources/jooble";
+import { leverConnector } from "./sources/lever";
+import { remoteOkConnector } from "./sources/remoteok";
 import { createSupabaseAdmin } from "./supabaseAdmin";
 import type { SourceConnector } from "./types";
 
 const CONNECTORS: Record<string, SourceConnector> = {
   greenhouse: greenhouseConnector,
+  lever: leverConnector,
+  ashby: ashbyConnector,
   himalayas: himalayasConnector,
   jobicy: jobicyConnector,
+  remoteok: remoteOkConnector,
   jooble: joobleConnector,
 };
 

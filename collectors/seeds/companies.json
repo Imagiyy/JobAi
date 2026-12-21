@@ -1,12 +1,37 @@
 {
-  "_note": "Public ATS board tokens known to hire in India. Verify tokens stay live during dry-run checks and expand with non-tech/consumer/NGO companies over time.",
+  "_note": "Public ATS board tokens verified live against India-hiring companies (tech, fintech, e-commerce, ops, marketing, AI). Add more Indian non-tech/NGO/consumer companies anytime.",
   "greenhouse": [
     { "token": "groww", "companyName": "Groww", "industry": "Fintech" },
+    { "token": "slice", "companyName": "slice", "industry": "Fintech" },
+    { "token": "inmobi", "companyName": "InMobi", "industry": "AdTech / Media" },
     { "token": "stripe", "companyName": "Stripe", "industry": "Fintech" },
     { "token": "gitlab", "companyName": "GitLab", "industry": "Software / DevTools" },
     { "token": "coinbase", "companyName": "Coinbase", "industry": "Fintech / Crypto" },
     { "token": "canonical", "companyName": "Canonical", "industry": "Open Source / Cloud" },
     { "token": "databricks", "companyName": "Databricks", "industry": "Data / AI" },
-    { "token": "elastic", "companyName": "Elastic", "industry": "Search / Cloud" }
+    { "token": "elastic", "companyName": "Elastic", "industry": "Search / Cloud" },
+    { "token": "airbnb", "companyName": "Airbnb", "industry": "Travel / Marketplace" },
+    { "token": "figma", "companyName": "Figma", "industry": "Design / SaaS" },
+    { "token": "twilio", "companyName": "Twilio", "industry": "Cloud / Comms" },
+    { "token": "datadog", "companyName": "Datadog", "industry": "Cloud / Monitoring" },
+    { "token": "cloudflare", "companyName": "Cloudflare", "industry": "Cloud / Security" },
+    { "token": "mongodb", "companyName": "MongoDB", "industry": "Data / Cloud" },
+    { "token": "rubrik", "companyName": "Rubrik", "industry": "Cloud / Security" }
+  ],
+  "lever": [
+    { "token": "cred", "companyName": "CRED", "industry": "Fintech / Consumer" },
+    { "token": "meesho", "companyName": "Meesho", "industry": "E-commerce / Retail" },
+    { "token": "paytm", "companyName": "Paytm", "industry": "Fintech / Payments" },
+    { "token": "zeta", "companyName": "Zeta", "industry": "Fintech / Banking" },
+    { "token": "fampay", "companyName": "FamPay", "industry": "Fintech / Consumer" },
+    { "token": "fi", "companyName": "Fi Money", "industry": "Fintech / Banking" }
+  ],
+  "ashby": [
+    { "token": "sarvam", "companyName": "Sarvam AI", "industry": "AI / Tech" },
+    { "token": "composio", "companyName": "Composio", "industry": "AI / DevTools" },
+    { "token": "supabase", "companyName": "Supabase", "industry": "Developer Tools" },
+    { "token": "elevenlabs", "companyName": "ElevenLabs", "industry": "AI / Media" },
+    { "token": "notion", "companyName": "Notion", "industry": "Productivity / SaaS" },
+    { "token": "perplexity", "companyName": "Perplexity", "industry": "AI / Search" }
   ]
 }
