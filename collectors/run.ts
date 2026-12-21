@@ -1,8 +1,10 @@
+import { syncConnectorResultToSupabase } from "./dbSync";
 import { loadEnvLocalIfPresent } from "./env";
 import { greenhouseConnector } from "./sources/greenhouse";
 import { himalayasConnector } from "./sources/himalayas";
 import { jobicyConnector } from "./sources/jobicy";
 import { joobleConnector } from "./sources/jooble";
+import { createSupabaseAdmin } from "./supabaseAdmin";
 import type { SourceConnector } from "./types";
 
 const CONNECTORS: Record<string, SourceConnector> = {
@@ -45,37 +47,64 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  if (!dryRun) {
-    console.log(
-      "Database sync mode is wired in Task 4. Re-run with --dry-run for now to inspect live cleaned output."
-    );
-    process.exit(0);
+  if (dryRun) {
+    let totalKept = 0;
+
+    for (const connector of selected) {
+      console.log(`\n=== Running ${connector.id} (dry-run) ===`);
+      const result = await connector.run();
+      totalKept += result.listings.length;
+
+      const flaggedCount = result.listings.filter((l) => l.scam_flag).length;
+      console.log(
+        `Fetched: ${result.fetchedCount} | India-eligible kept: ${result.listings.length} | Scam-flagged: ${flaggedCount}`
+      );
+
+      if (result.warnings.length > 0) {
+        console.log("Warnings:");
+        for (const w of result.warnings) console.log(`  - ${w}`);
+      }
+
+      if (result.listings.length > 0) {
+        console.log("Sample (first 2 cleaned items):");
+        console.log(JSON.stringify(result.listings.slice(0, 2), null, 2));
+      }
+    }
+
+    console.log(`\nDry-run complete. Total India-eligible listings: ${totalKept}`);
+    return;
   }
 
-  let totalKept = 0;
+  const supabase = createSupabaseAdmin();
+  let hasErrors = false;
 
   for (const connector of selected) {
-    console.log(`\n=== Running ${connector.id} (dry-run) ===`);
+    console.log(`\n=== Syncing ${connector.id} -> Supabase ===`);
     const result = await connector.run();
-    totalKept += result.listings.length;
+    const summary = await syncConnectorResultToSupabase(supabase, result);
 
-    const flaggedCount = result.listings.filter((l) => l.scam_flag).length;
-    console.log(
-      `Fetched: ${result.fetchedCount} | India-eligible kept: ${result.listings.length} | Scam-flagged: ${flaggedCount}`
-    );
-
-    if (result.warnings.length > 0) {
-      console.log("Warnings:");
-      for (const w of result.warnings) console.log(`  - ${w}`);
+    if (summary.status === "error") {
+      hasErrors = true;
+      console.error(`ERROR (${summary.sourceId}): ${summary.errorMessage}`);
+      continue;
     }
 
-    if (result.listings.length > 0) {
-      console.log("Sample (first 2 cleaned items):");
-      console.log(JSON.stringify(result.listings.slice(0, 2), null, 2));
+    console.log(
+      `OK | fetched: ${summary.fetchedCount} | inserted: ${summary.insertedCount} | updated: ${summary.updatedCount} | cross-source dupes skipped: ${summary.skippedCrossSourceDupes} | expired: ${summary.expiredCount} | raw pruned: ${summary.rawPrunedCount}`
+    );
+    if (summary.warnings.length > 0) {
+      console.log("Warnings:");
+      for (const w of summary.warnings) console.log(`  - ${w}`);
     }
   }
 
-  console.log(`\nDry-run complete. Total India-eligible listings: ${totalKept}`);
+  const { count } = await supabase
+    .from("listings")
+    .select("*", { count: "exact", head: true })
+    .eq("status", "active");
+
+  console.log(`\nSync finished. Total active listings in Supabase: ${count ?? "?"}`);
+  if (hasErrors) process.exit(1);
 }
 
 main().catch((err) => {
