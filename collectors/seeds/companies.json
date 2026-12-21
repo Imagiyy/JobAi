@@ -1,0 +1,12 @@
+{
+  "_note": "Public ATS board tokens known to hire in India. Verify tokens stay live during dry-run checks and expand with non-tech/consumer/NGO companies over time.",
+  "greenhouse": [
+    { "token": "groww", "companyName": "Groww", "industry": "Fintech" },
+    { "token": "stripe", "companyName": "Stripe", "industry": "Fintech" },
+    { "token": "gitlab", "companyName": "GitLab", "industry": "Software / DevTools" },
+    { "token": "coinbase", "companyName": "Coinbase", "industry": "Fintech / Crypto" },
+    { "token": "canonical", "companyName": "Canonical", "industry": "Open Source / Cloud" },
+    { "token": "databricks", "companyName": "Databricks", "industry": "Data / AI" },
+    { "token": "elastic", "companyName": "Elastic", "industry": "Search / Cloud" }
+  ]
+}

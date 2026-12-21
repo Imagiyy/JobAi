@@ -1,0 +1,166 @@
+import {
+  buildDedupKey,
+  checkScamFlags,
+  fetchJsonWithTimeout,
+  inferEmploymentType,
+  inferExperienceLevel,
+  inferIsUnpaid,
+  inferWorkMode,
+  isSafeHttpUrl,
+  parseIndianLocation,
+  sleep,
+  stripHtmlToPlainText,
+} from "../normalize";
+import type {
+  ConnectorResult,
+  NormalizedListing,
+  RawJobRecord,
+  SourceConnector,
+} from "../types";
+
+interface JoobleJob {
+  id?: string | number;
+  title?: string;
+  location?: string;
+  snippet?: string;
+  salary?: string;
+  source?: string;
+  type?: string;
+  link?: string;
+  company?: string;
+  updated?: string;
+}
+
+interface JoobleResponse {
+  totalCount?: number;
+  jobs?: JoobleJob[];
+}
+
+const DEFAULT_QUERIES = [
+  { keywords: "internship", location: "India", page: 1 },
+  { keywords: "fresher", location: "India", page: 1 },
+  { keywords: "marketing intern", location: "India", page: 1 },
+  { keywords: "freelance", location: "India", page: 1 },
+];
+
+export const joobleConnector: SourceConnector = {
+  id: "jooble",
+
+  async run(): Promise<ConnectorResult> {
+    const apiKey = process.env.JOOBLE_API_KEY?.trim();
+    const listings: NormalizedListing[] = [];
+    const rawRecords: RawJobRecord[] = [];
+    const warnings: string[] = [];
+
+    if (!apiKey) {
+      warnings.push("jooble skipped — JOOBLE_API_KEY is not set in environment.");
+      return {
+        sourceId: "jooble",
+        fetchedCount: 0,
+        listings,
+        rawRecords,
+        warnings,
+      };
+    }
+
+    // IMPORTANT: Jooble puts the API key in the URL path. NEVER log this URL or raw key.
+    const endpoint = `https://jooble.org/api/${encodeURIComponent(apiKey)}`;
+    const seenIds = new Set<string>();
+    let fetchedCount = 0;
+
+    for (let i = 0; i < DEFAULT_QUERIES.length; i++) {
+      const q = DEFAULT_QUERIES[i];
+      if (i > 0) await sleep(500);
+
+      try {
+        const data = await fetchJsonWithTimeout<JoobleResponse>(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(q),
+        });
+
+        const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+        fetchedCount += jobs.length;
+
+        for (const job of jobs) {
+          const title = (job.title ?? "").trim();
+          const applyUrl = job.link ?? "";
+          if (!title || !isSafeHttpUrl(applyUrl)) continue;
+
+          // Extract exact ID string from URL path because JSON.parse rounds 64-bit integer job.id values.
+          const idFromLink = applyUrl.match(/\/(?:desc|away)\/(-?\d+)/)?.[1];
+          const externalId = (idFromLink ?? String(job.id ?? applyUrl)).slice(0, 200);
+          if (seenIds.has(externalId)) continue;
+          seenIds.add(externalId);
+
+          const companyName = (job.company ?? "Not Listed").trim() || "Not Listed";
+          const locationText = job.location ?? "India";
+          const summaryPlain = stripHtmlToPlainText(job.snippet, 500);
+          const { city, state } = parseIndianLocation(locationText);
+          const workMode = inferWorkMode(locationText, title);
+          const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
+
+          rawRecords.push({
+            source_id: "jooble",
+            external_id: externalId,
+            payload: job,
+          });
+
+          listings.push({
+            source_id: "jooble",
+            external_id: externalId,
+            title,
+            company_name: companyName,
+            summary_plain: summaryPlain,
+            apply_url: applyUrl,
+            attribution_name: job.source ? `${job.source} via Jooble` : "Jooble",
+            attribution_url: "https://jooble.org",
+            employment_type: inferEmploymentType(
+              title,
+              job.type ?? q.keywords,
+              summaryPlain
+            ),
+            work_mode: workMode,
+            field: null,
+            industry: null,
+            experience_level: inferExperienceLevel(title, summaryPlain),
+            education_level: "any",
+            city,
+            state,
+            country_code: "IN",
+            currency: "INR",
+            pay_min: null,
+            pay_max: null,
+            pay_period: null,
+            is_unpaid: inferIsUnpaid(`${title} ${summaryPlain} ${job.salary ?? ""}`),
+            is_gov_psu: false,
+            gov_meta: null,
+            deadline: null,
+            posted_at: job.updated ? new Date(job.updated).toISOString() : null,
+            scam_flag: scamFlag,
+            scam_reason: scamReason,
+            dedup_key: buildDedupKey(
+              companyName,
+              title,
+              city ?? (workMode === "remote" ? "remote" : "india")
+            ),
+            listing_origin: "feed",
+          });
+        }
+      } catch (err) {
+        // Redact any accidental URL/key string before recording the warning.
+        const rawMsg = err instanceof Error ? err.message : String(err);
+        const safeMsg = rawMsg.split(apiKey).join("[REDACTED]");
+        warnings.push(`jooble query "${q.keywords}" failed — ${safeMsg}`);
+      }
+    }
+
+    return {
+      sourceId: "jooble",
+      fetchedCount,
+      listings,
+      rawRecords,
+      warnings,
+    };
+  },
+};
