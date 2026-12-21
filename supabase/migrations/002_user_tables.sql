@@ -267,25 +267,25 @@ create policy "Admins update reports"
   using (public.is_admin())
   with check (public.is_admin());
 
--- Expand listings policies so:
--- (a) users keep seeing expired listings they bookmarked/tracked,
--- (b) admins can inspect/curate/hide any listing from /admin.
+-- Split SELECT policies so `anon` never touches `is_admin()` or `user_listing_actions`
+-- (Postgres checks referenced table/function privileges even inside short-circuited OR clauses).
 drop policy if exists "Public read active listings" on public.listings;
 create policy "Public read active listings"
   on public.listings for select
   to anon, authenticated
+  using (status = 'active' and scam_flag = false);
+
+drop policy if exists "Authenticated read saved or admin listings" on public.listings;
+create policy "Authenticated read saved or admin listings"
+  on public.listings for select
+  to authenticated
   using (
-    (status = 'active' and scam_flag = false)
-    or (
-      auth.uid() is not null and (
-        public.is_admin()
-        or exists (
-          select 1 from public.user_listing_actions ula
-          where ula.user_id = auth.uid()
-            and ula.listing_id = listings.id
-            and (ula.is_bookmarked = true or ula.tracker_status <> 'none')
-        )
-      )
+    public.is_admin()
+    or exists (
+      select 1 from public.user_listing_actions ula
+      where ula.user_id = auth.uid()
+        and ula.listing_id = listings.id
+        and (ula.is_bookmarked = true or ula.tracker_status <> 'none')
     )
   );
 
