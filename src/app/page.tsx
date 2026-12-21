@@ -1,76 +1,94 @@
+import { Suspense } from "react";
+import { BrowseListings } from "@/components/BrowseListings";
+import { getActiveListings } from "@/lib/listingsQuery";
+
+async function ListingsSection() {
+  const { listings, fetchedAtMs, errorMessage } = await getActiveListings();
+  return (
+    <BrowseListings
+      initialListings={listings}
+      fetchedAtMs={fetchedAtMs}
+      errorMessage={errorMessage}
+    />
+  );
+}
+
+function ListingsFallback() {
+  return (
+    <div className="space-y-4">
+      <div className="h-36 animate-pulse rounded-xl border border-slate-200 bg-white" />
+      <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />
+      <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />
+    </div>
+  );
+}
+
 export default function Home() {
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-sm font-semibold text-white">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-xs">
               J
             </span>
-            <span className="text-lg font-semibold tracking-tight">
-              JobAI India
-            </span>
+            <div>
+              <p className="text-base font-semibold leading-tight tracking-tight text-slate-900">
+                JobAI India
+              </p>
+              <p className="text-xs text-slate-500">
+                Open internships, jobs &amp; Gov/PSU roles
+              </p>
+            </div>
           </div>
+
           <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
-            Phase 0 · Setup Complete
+            Beta · India
           </span>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 py-16 sm:px-6">
-        <p className="text-sm font-medium text-zinc-500">
-          India-first opportunity finder
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-950 sm:text-4xl">
-          Setup complete — ready for Phase 1.
-        </h1>
-        <p className="mt-4 max-w-2xl text-base leading-7 text-zinc-600">
-          This starter page confirms that your website runs locally and is ready
-          to connect to Supabase and our first permitted job sources
-          (Greenhouse, Himalayas, Jobicy, and sample Gov/PSU listings).
-        </p>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+            Find legitimate opportunities across India
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
+            Collected from permitted company job boards, remote feeds, and
+            curated official notices — browse freely without signing up.
+          </p>
+        </div>
 
-        <section className="mt-10 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-zinc-200 bg-white p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              Done
-            </p>
-            <p className="mt-2 font-medium text-zinc-900">
-              Next.js + Tailwind scaffold
-            </p>
-            <p className="mt-1 text-sm text-zinc-600">
-              Rules file, folders, and blank env template are in place.
-            </p>
-          </div>
-          <div className="rounded-xl border border-zinc-200 bg-white p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              Next (Task 2)
-            </p>
-            <p className="mt-2 font-medium text-zinc-900">
-              Database schema &amp; RLS
-            </p>
-            <p className="mt-1 text-sm text-zinc-600">
-              Create core listing tables and security locks in Supabase.
-            </p>
-          </div>
-          <div className="rounded-xl border border-zinc-200 bg-white p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              After (Task 3)
-            </p>
-            <p className="mt-2 font-medium text-zinc-900">
-              First live collector
-            </p>
-            <p className="mt-1 text-sm text-zinc-600">
-              Fetch real India-eligible roles via Greenhouse dry-run.
-            </p>
-          </div>
-        </section>
+        <div
+          role="note"
+          className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900 sm:text-sm"
+        >
+          <strong>Safety reminder:</strong> Never pay a private employer a
+          “registration,” “training,” or “certificate” fee to apply. Official{" "}
+          <strong>Gov / PSU</strong> exam fees are shown separately on official
+          portals. Always verify final details on the original site.
+        </div>
+
+        <Suspense fallback={<ListingsFallback />}>
+          <ListingsSection />
+        </Suspense>
       </main>
 
-      <footer className="border-t border-zinc-200 bg-white">
-        <div className="mx-auto max-w-4xl px-4 py-4 text-xs text-zinc-500 sm:px-6">
-          Aggregated links only — always verify job details and never pay a
-          private employer to apply.
+      <footer className="mt-12 border-t border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-6 text-xs leading-5 text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p>
+            JobAI India links to external opportunities and is not the employer.
+            We do not guarantee third-party postings.
+          </p>
+          <p className="shrink-0">
+            Takedowns / Privacy:{" "}
+            <a
+              href="mailto:zuwiabrar@gmail.com"
+              className="underline decoration-slate-300 underline-offset-2 hover:text-slate-800"
+            >
+              zuwiabrar@gmail.com
+            </a>
+          </p>
         </div>
       </footer>
     </div>
