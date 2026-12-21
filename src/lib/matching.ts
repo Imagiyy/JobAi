@@ -48,6 +48,15 @@ export function scoreListingForPreferences(
   ) {
     return null;
   }
+  const prefYears = prefs.preferred_passout_years ?? [];
+  const listingYears = listing.passout_years ?? [];
+  if (
+    prefYears.length > 0 &&
+    listingYears.length > 0 &&
+    !listingYears.some((y) => prefYears.includes(y))
+  ) {
+    return null;
+  }
   if (
     prefs.preferred_states.length > 0 &&
     listing.work_mode !== "remote" &&

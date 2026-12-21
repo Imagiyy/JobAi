@@ -31,6 +31,7 @@ export interface UserPreferences {
   preferred_work_modes: string[];
   preferred_states: string[];
   preferred_experience: string[];
+  preferred_passout_years?: number[];
   paid_only: boolean;
   include_not_disclosed_pay: boolean;
   gov_psu_preference: "include" | "only" | "exclude";
@@ -44,6 +45,7 @@ export const EMPTY_PREFERENCES: UserPreferences = {
   preferred_work_modes: [],
   preferred_states: [],
   preferred_experience: [],
+  preferred_passout_years: [],
   paid_only: false,
   include_not_disclosed_pay: true,
   gov_psu_preference: "include",

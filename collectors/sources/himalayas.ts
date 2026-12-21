@@ -1,6 +1,7 @@
 import {
   buildDedupKey,
   checkScamFlags,
+  extractPassoutYears,
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
@@ -40,7 +41,7 @@ interface HimalayasResponse {
   nextCursor?: string | null;
 }
 
-const MAX_PAGES = 3; // Politely inspect up to 60 latest listings (20 per page).
+const MAX_PAGES = 6; // Politely inspect up to 120 latest listings (20 per page).
 
 export const himalayasConnector: SourceConnector = {
   id: "himalayas",
@@ -80,10 +81,15 @@ export const himalayasConnector: SourceConnector = {
           if (!isIndiaEligible(locationSummary, restrictions)) continue;
 
           const externalId = (job.guid ?? applyUrl).slice(0, 200);
+          const fullPlain = stripHtmlToPlainText(
+            job.description || job.excerpt,
+            4000
+          );
           const summaryPlain = stripHtmlToPlainText(
             job.excerpt || job.description,
             500
           );
+          const passoutYears = extractPassoutYears(title, fullPlain);
           const { city, state } = parseIndianLocation(locationSummary);
           const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
           const postedAt =
@@ -119,6 +125,7 @@ export const himalayasConnector: SourceConnector = {
               summaryPlain
             ),
             education_level: "any",
+            passout_years: passoutYears,
             city,
             state,
             country_code: "IN",

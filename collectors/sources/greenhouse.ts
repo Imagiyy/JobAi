@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   buildDedupKey,
   checkScamFlags,
+  extractPassoutYears,
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
@@ -77,10 +78,12 @@ export const greenhouseConnector: SourceConnector = {
           if (!isSafeHttpUrl(job.absolute_url)) continue;
 
           const externalId = `${seed.token}:${job.id}`;
+          const fullPlain = stripHtmlToPlainText(job.content, 4000);
           const summaryPlain = stripHtmlToPlainText(job.content, 500);
           const { city, state } = parseIndianLocation(locationName);
           const deptName = job.departments?.[0]?.name ?? null;
           const title = job.title.trim();
+          const passoutYears = extractPassoutYears(title, fullPlain);
           const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
 
           rawRecords.push({
@@ -104,6 +107,7 @@ export const greenhouseConnector: SourceConnector = {
             industry: seed.industry ?? null,
             experience_level: inferExperienceLevel(title, summaryPlain),
             education_level: "any",
+            passout_years: passoutYears,
             city,
             state,
             country_code: "IN",

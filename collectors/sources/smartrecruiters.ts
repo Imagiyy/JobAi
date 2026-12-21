@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   buildDedupKey,
   checkScamFlags,
+  extractPassoutYears,
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
@@ -160,6 +161,7 @@ export const smartRecruitersConnector: SourceConnector = {
               industry,
               experience_level: mapSrExperience(job.experienceLevel?.id, title),
               education_level: "any",
+              passout_years: extractPassoutYears(title, summaryBits),
               city,
               state,
               country_code: "IN",

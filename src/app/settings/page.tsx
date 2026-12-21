@@ -52,6 +52,7 @@ export default function SettingsPage() {
   const [excludeText, setExcludeText] = useState("");
   const [statesText, setStatesText] = useState("");
   const [fieldsText, setFieldsText] = useState("");
+  const [batchYearsText, setBatchYearsText] = useState("");
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmDeleteText, setConfirmDeleteText] = useState("");
@@ -76,7 +77,7 @@ export default function SettingsPage() {
       const { data } = await supabase
         .from("user_preferences")
         .select(
-          "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, paid_only, include_not_disclosed_pay, gov_psu_preference"
+          "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
         )
         .eq("user_id", uid)
         .maybeSingle();
@@ -88,6 +89,7 @@ export default function SettingsPage() {
         setExcludeText(p.exclude_keywords.join(", "));
         setStatesText(p.preferred_states.join(", "));
         setFieldsText(p.preferred_fields.join(", "));
+        setBatchYearsText((p.preferred_passout_years ?? []).join(", "));
       }
       setLoading(false);
     }
@@ -108,6 +110,9 @@ export default function SettingsPage() {
       exclude_keywords: splitCsv(excludeText),
       preferred_states: splitCsv(statesText),
       preferred_fields: splitCsv(fieldsText),
+      preferred_passout_years: splitCsv(batchYearsText)
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n >= 2018 && n <= 2031),
     };
     const { error } = await supabase.from("user_preferences").upsert(
       { user_id: userId, ...payload },
@@ -221,6 +226,22 @@ export default function SettingsPage() {
                     className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-800">
+                  Preferred passout / batch year(s) (comma-separated, optional)
+                </label>
+                <input
+                  type="text"
+                  value={batchYearsText}
+                  onChange={(e) => setBatchYearsText(e.target.value)}
+                  placeholder="e.g. 2026, 2027"
+                  className="mt-1.5 min-h-[42px] w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Listings that don’t specify a batch year are still kept in My Matches.
+                </p>
               </div>
 
               <div>

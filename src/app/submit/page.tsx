@@ -37,6 +37,7 @@ export default function SubmitOpportunityPage() {
   const [isUnpaid, setIsUnpaid] = useState(false);
   const [isGovPsu, setIsGovPsu] = useState(false);
   const [deadline, setDeadline] = useState("");
+  const [passoutYearsText, setPassoutYearsText] = useState("");
   const [payMin, setPayMin] = useState("");
   const [payMax, setPayMax] = useState("");
   const [payPeriod, setPayPeriod] = useState("monthly");
@@ -87,6 +88,10 @@ export default function SubmitOpportunityPage() {
 
     const parsedMin = payMin.trim() ? Number(payMin) : null;
     const parsedMax = payMax.trim() ? Number(payMax) : null;
+    const passoutYears = passoutYearsText
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 2018 && n <= 2031);
     const govMeta = isGovPsu
       ? {
           ...(vacancies.trim() ? { vacancies: vacancies.trim() } : {}),
@@ -114,6 +119,7 @@ export default function SubmitOpportunityPage() {
         parsedMin !== null || parsedMax !== null ? payPeriod : null,
       is_unpaid: isUnpaid,
       is_gov_psu: isGovPsu,
+      passout_years: passoutYears,
       gov_meta: govMeta && Object.keys(govMeta).length > 0 ? govMeta : null,
       deadline: deadline || null,
     });
@@ -141,6 +147,7 @@ export default function SubmitOpportunityPage() {
     setPayMax("");
     setOfficialFee("");
     setVacancies("");
+    setPassoutYearsText("");
     setIsUnpaid(false);
     setIsGovPsu(false);
     setFeedback("Ticket submitted! An admin will verify the link before publishing.");
@@ -315,6 +322,16 @@ export default function SubmitOpportunityPage() {
                   />
                 </label>
               </div>
+
+              <label className="block text-xs font-medium text-slate-700">
+                Passout / Batch Year(s) (optional, comma-separated)
+                <input
+                  value={passoutYearsText}
+                  onChange={(e) => setPassoutYearsText(e.target.value)}
+                  placeholder="e.g. 2026, 2027"
+                  className="mt-1 min-h-[40px] w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
 
               <div className="grid gap-4 sm:grid-cols-4">
                 <label className="text-xs font-medium text-slate-700">

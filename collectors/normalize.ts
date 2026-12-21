@@ -252,6 +252,71 @@ export function inferIsUnpaid(text: string): boolean {
   );
 }
 
+/**
+ * Extracts explicit graduation / batch / passout years (e.g., [2025, 2026]) from
+ * job title and full plain-text description without matching unrelated years
+ * like "founded in 2020" or "FY 2026".
+ */
+export function extractPassoutYears(
+  title: string,
+  fullText: string
+): number[] {
+  const combined = `${title} ${fullText}`.slice(0, 6000);
+  const years = new Set<number>();
+
+  const addYear = (y: number) => {
+    if (Number.isInteger(y) && y >= 2018 && y <= 2031) {
+      years.add(y);
+    }
+  };
+
+  const expandToken = (segment: string) => {
+    // Handle ranges like "2025-2027" or "2025–27" or "2025 to 2027".
+    const rangeRe = /\b(20[123]\d)\s*(?:-|–|—|to)\s*(20[123]\d|[123]\d)\b/gi;
+    let rm: RegExpExecArray | null;
+    while ((rm = rangeRe.exec(segment)) !== null) {
+      const start = Number(rm[1]);
+      const endRaw = Number(rm[2]);
+      const end = endRaw < 100 ? 2000 + endRaw : endRaw;
+      if (end >= start && end - start <= 5) {
+        for (let y = start; y <= end; y++) addYear(y);
+      }
+    }
+
+    // Handle explicit 4-digit years and slash/comma lists like "2025/26/27".
+    const fourRe = /\b(20[123]\d)\b/g;
+    let fm: RegExpExecArray | null;
+    while ((fm = fourRe.exec(segment)) !== null) {
+      addYear(Number(fm[1]));
+    }
+    const shortListRe = /\b20[123]\d(?:\s*[/,&]\s*(?:20)?([123]\d)){1,4}/g;
+    let sm: RegExpExecArray | null;
+    while ((sm = shortListRe.exec(segment)) !== null) {
+      const parts = sm[0].split(/[/,&]+/);
+      for (const p of parts) {
+        const num = Number(p.trim());
+        if (Number.isFinite(num)) addYear(num < 100 ? 2000 + num : num);
+      }
+    }
+  };
+
+  // Match context windows tightly anchored to passout / batch / graduating phrases.
+  const patterns = [
+    /\b(?:batch\s+of|class\s+of|pass[\s-]?outs?\s+(?:of|from|batch)?|passing\s+out\s+in|graduat(?:ing|es?|ion)\s+(?:in|of|year|class)?|graduates?\s+from|final\s+year(?:\s+students?)?(?:\s+of)?)\s*[:,-]?\s*(20[123]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[123]\d){0,4})/gi,
+    /(20[123]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[123]\d){0,4})\s*(?:batch|pass[\s-]?outs?|passing\s+out|graduat(?:es?|ing)|cohort|campus\s+hire)/gi,
+    /\b(?:b\.?\s?tech|b\.?\s?e\.?|b\.?\s?sc|b\.?\s?com|b\.?\s?a\.?|bba|bca|mca|m\.?\s?tech|mba|m\.?\s?sc)\b[^.\n]{0,30}(20[123]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[123]\d){0,3})/gi,
+  ];
+
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(combined)) !== null) {
+      expandToken(m[1] ?? m[0]);
+    }
+  }
+
+  return Array.from(years).sort((a, b) => a - b);
+}
+
 export function checkScamFlags(
   title: string,
   summary: string,

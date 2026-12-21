@@ -20,6 +20,7 @@ export interface PublicListing {
   industry: string | null;
   experience_level: string;
   education_level: string;
+  passout_years?: number[];
   city: string | null;
   state: string | null;
   country_code: string;

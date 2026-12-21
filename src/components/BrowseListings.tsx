@@ -42,6 +42,8 @@ const FRESHNESS_OPTIONS = [
   { value: "30", label: "Last 30 days" },
 ];
 
+const PASSOUT_YEAR_OPTIONS = ["2024", "2025", "2026", "2027", "2028", "2029"];
+
 export function BrowseListings({
   initialListings,
   fetchedAtMs,
@@ -58,6 +60,8 @@ export function BrowseListings({
   const [workMode, setWorkMode] = useState("all");
   const [stateFilter, setStateFilter] = useState("all");
   const [freshnessDays, setFreshnessDays] = useState("all");
+  const [passoutYear, setPassoutYear] = useState("all");
+  const [includeUnlistedBatch, setIncludeUnlistedBatch] = useState(true);
   const [paidOnly, setPaidOnly] = useState(false);
   const [govOnly, setGovOnly] = useState(false);
   const [page, setPage] = useState(1);
@@ -78,22 +82,33 @@ export function BrowseListings({
     let mounted = true;
 
     async function loadUserState(uid: string) {
-      const [prefRes, actRes] = await Promise.all([
-        supabase!
+      let prefRes = await supabase!
+        .from("user_preferences")
+        .select(
+          "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
+        )
+        .eq("user_id", uid)
+        .maybeSingle();
+
+      // Zero-downtime fallback before migration 004_passout_year.sql is applied.
+      if (prefRes.error?.code === "42703") {
+        prefRes = await supabase!
           .from("user_preferences")
           .select(
             "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, paid_only, include_not_disclosed_pay, gov_psu_preference"
           )
           .eq("user_id", uid)
-          .maybeSingle(),
-        supabase!
-          .from("user_listing_actions")
-          .select("listing_id, is_bookmarked, is_hidden, tracker_status, applied_at, note")
-          .eq("user_id", uid),
-      ]);
+          .maybeSingle();
+      }
 
+      const actRes = await supabase!
+        .from("user_listing_actions")
+        .select("listing_id, is_bookmarked, is_hidden, tracker_status, applied_at, note")
+        .eq("user_id", uid);
+
+      // Keep fallback variable cleanly typed as UserPreferences.
       if (!mounted) return;
-      if (prefRes.data) setPrefs(prefRes.data as UserPreferences);
+      if (prefRes.data) setPrefs(prefRes.data as unknown as UserPreferences);
       if (actRes.data) {
         const nextMap: Record<string, UserListingAction> = {};
         for (const row of actRes.data as UserListingAction[]) {
@@ -274,6 +289,15 @@ export function BrowseListings({
         if (paidOnly && l.is_unpaid) return false;
         if (govOnly && !l.is_gov_psu) return false;
 
+        if (passoutYear !== "all") {
+          const years = l.passout_years ?? [];
+          if (years.length === 0) {
+            if (!includeUnlistedBatch) return false;
+          } else if (!years.includes(Number(passoutYear))) {
+            return false;
+          }
+        }
+
         if (maxAgeMs !== null) {
           if (!l.posted_at) return false;
           const postedMs = new Date(l.posted_at).getTime();
@@ -311,6 +335,8 @@ export function BrowseListings({
     workMode,
     stateFilter,
     freshnessDays,
+    passoutYear,
+    includeUnlistedBatch,
     paidOnly,
     govOnly,
   ]);
@@ -329,6 +355,8 @@ export function BrowseListings({
     setWorkMode("all");
     setStateFilter("all");
     setFreshnessDays("all");
+    setPassoutYear("all");
+    setIncludeUnlistedBatch(true);
     setPaidOnly(false);
     setGovOnly(false);
     setPage(1);
@@ -341,6 +369,7 @@ export function BrowseListings({
     workMode !== "all" ||
     stateFilter !== "all" ||
     freshnessDays !== "all" ||
+    passoutYear !== "all" ||
     paidOnly ||
     govOnly;
 
@@ -543,6 +572,41 @@ export function BrowseListings({
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
             <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                Batch
+                <select
+                  aria-label="Passout year"
+                  value={passoutYear}
+                  onChange={(e) => {
+                    setPassoutYear(e.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900"
+                >
+                  <option value="all">All years</option>
+                  {PASSOUT_YEAR_OPTIONS.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {passoutYear !== "all" && (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={includeUnlistedBatch}
+                    onChange={(e) => {
+                      setIncludeUnlistedBatch(e.target.checked);
+                      setPage(1);
+                    }}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                  />
+                  Include unlisted
+                </label>
+              )}
+
               <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
                 <input
                   type="checkbox"

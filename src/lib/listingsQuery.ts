@@ -2,7 +2,7 @@ import { cacheLife } from "next/cache";
 import { createSupabasePublic } from "@/lib/supabasePublic";
 import type { PublicListing } from "@/types/listing";
 
-const PUBLIC_COLUMNS = [
+const BASE_COLUMNS = [
   "id",
   "source_id",
   "title",
@@ -29,7 +29,10 @@ const PUBLIC_COLUMNS = [
   "gov_meta",
   "deadline",
   "posted_at",
-].join(",");
+];
+
+const PUBLIC_COLUMNS_WITH_PASSOUT = [...BASE_COLUMNS, "passout_years"].join(",");
+const PUBLIC_COLUMNS_LEGACY = BASE_COLUMNS.join(",");
 
 export async function getActiveListings(): Promise<{
   listings: PublicListing[];
@@ -53,14 +56,15 @@ export async function getActiveListings(): Promise<{
   // PostgREST caps each single request at 1,000 rows by default — page through cleanly (up to 5,000 rows).
   const PAGE_SIZE = 1000;
   const MAX_PAGES = 5;
+  let includePassout = true;
   const allRows: PublicListing[] = [];
 
   for (let page = 0; page < MAX_PAGES; page++) {
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
-    const { data, error } = await supabase
+    let res = await supabase
       .from("listings")
-      .select(PUBLIC_COLUMNS)
+      .select(includePassout ? PUBLIC_COLUMNS_WITH_PASSOUT : PUBLIC_COLUMNS_LEGACY)
       .eq("status", "active")
       .eq("country_code", "IN")
       .eq("scam_flag", false)
@@ -68,7 +72,21 @@ export async function getActiveListings(): Promise<{
       .order("posted_at", { ascending: false, nullsFirst: false })
       .range(from, to);
 
-    if (error) {
+    // Zero-downtime fallback if migration 004_passout_year.sql hasn't been run yet.
+    if (res.error && includePassout && res.error.code === "42703") {
+      includePassout = false;
+      res = await supabase
+        .from("listings")
+        .select(PUBLIC_COLUMNS_LEGACY)
+        .eq("status", "active")
+        .eq("country_code", "IN")
+        .eq("scam_flag", false)
+        .order("is_gov_psu", { ascending: false })
+        .order("posted_at", { ascending: false, nullsFirst: false })
+        .range(from, to);
+    }
+
+    if (res.error) {
       return {
         listings: [],
         fetchedAtMs: Date.now(),
@@ -76,7 +94,7 @@ export async function getActiveListings(): Promise<{
       };
     }
 
-    const batch = (data ?? []) as unknown as PublicListing[];
+    const batch = (res.data ?? []) as unknown as PublicListing[];
     allRows.push(...batch);
     if (batch.length < PAGE_SIZE) break;
   }

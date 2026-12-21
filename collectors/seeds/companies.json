@@ -1,8 +1,10 @@
 {
-  "_note": "Public ATS board tokens verified live against India-hiring companies across tech, fintech, e-commerce, ops, sales, manufacturing, biotech/pharma, SaaS, and AI. Expand anytime with non-tech/NGO companies.",
+  "_note": "Verified live public ATS board tokens hiring in India across tech, fintech, e-commerce, ops, sales, manufacturing, automotive, biotech/pharma, edtech, travel, SaaS, and AI.",
   "greenhouse": [
     { "token": "groww", "companyName": "Groww", "industry": "Fintech" },
     { "token": "slice", "companyName": "slice", "industry": "Fintech" },
+    { "token": "porter", "companyName": "Porter", "industry": "Logistics / Mobility" },
+    { "token": "zolo", "companyName": "Zolo", "industry": "Real Estate / Co-living" },
     { "token": "inmobi", "companyName": "InMobi", "industry": "AdTech / Media" },
     { "token": "stripe", "companyName": "Stripe", "industry": "Fintech" },
     { "token": "gitlab", "companyName": "GitLab", "industry": "Software / DevTools" },
@@ -28,7 +30,24 @@
     { "token": "asana", "companyName": "Asana", "industry": "Productivity SaaS" },
     { "token": "duolingo", "companyName": "Duolingo", "industry": "EdTech / Consumer" },
     { "token": "instacart", "companyName": "Instacart", "industry": "Consumer / Logistics" },
-    { "token": "reddit", "companyName": "Reddit", "industry": "Social / Media" }
+    { "token": "reddit", "companyName": "Reddit", "industry": "Social / Media" },
+    { "token": "okta", "companyName": "Okta", "industry": "Cybersecurity / SaaS" },
+    { "token": "fivetran", "companyName": "Fivetran", "industry": "Data / Cloud" },
+    { "token": "agoda", "companyName": "Agoda", "industry": "Travel / Hospitality" },
+    { "token": "adyen", "companyName": "Adyen", "industry": "Fintech / Payments" },
+    { "token": "wise", "companyName": "Wise", "industry": "Fintech / Payments" },
+    { "token": "newrelic", "companyName": "New Relic", "industry": "Cloud / Monitoring" },
+    { "token": "braze", "companyName": "Braze", "industry": "Marketing SaaS" },
+    { "token": "klaviyo", "companyName": "Klaviyo", "industry": "Marketing SaaS" },
+    { "token": "fastly", "companyName": "Fastly", "industry": "Cloud / Edge" },
+    { "token": "vercel", "companyName": "Vercel", "industry": "Cloud / DevTools" },
+    { "token": "anthropic", "companyName": "Anthropic", "industry": "AI / Research" },
+    { "token": "scaleai", "companyName": "Scale AI", "industry": "AI / Data" },
+    { "token": "tripadvisor", "companyName": "Tripadvisor", "industry": "Travel / Consumer" },
+    { "token": "mixpanel", "companyName": "Mixpanel", "industry": "Analytics SaaS" },
+    { "token": "launchdarkly", "companyName": "LaunchDarkly", "industry": "DevTools SaaS" },
+    { "token": "epicgames", "companyName": "Epic Games", "industry": "Gaming / 3D" },
+    { "token": "block", "companyName": "Block", "industry": "Fintech" }
   ],
   "lever": [
     { "token": "cred", "companyName": "CRED", "industry": "Fintech / Consumer" },
@@ -36,7 +55,11 @@
     { "token": "paytm", "companyName": "Paytm", "industry": "Fintech / Payments" },
     { "token": "zeta", "companyName": "Zeta", "industry": "Fintech / Banking" },
     { "token": "fampay", "companyName": "FamPay", "industry": "Fintech / Consumer" },
-    { "token": "fi", "companyName": "Fi Money", "industry": "Fintech / Banking" }
+    { "token": "fi", "companyName": "Fi Money", "industry": "Fintech / Banking" },
+    { "token": "porter", "companyName": "Porter", "industry": "Logistics / Ops" },
+    { "token": "coupa", "companyName": "Coupa", "industry": "Enterprise SaaS" },
+    { "token": "outreach", "companyName": "Outreach", "industry": "Sales SaaS" },
+    { "token": "tala", "companyName": "Tala", "industry": "Fintech" }
   ],
   "ashby": [
     { "token": "sarvam", "companyName": "Sarvam AI", "industry": "AI / Tech" },
@@ -44,12 +67,30 @@
     { "token": "supabase", "companyName": "Supabase", "industry": "Developer Tools" },
     { "token": "elevenlabs", "companyName": "ElevenLabs", "industry": "AI / Media" },
     { "token": "notion", "companyName": "Notion", "industry": "Productivity / SaaS" },
-    { "token": "perplexity", "companyName": "Perplexity", "industry": "AI / Search" }
+    { "token": "perplexity", "companyName": "Perplexity", "industry": "AI / Search" },
+    { "token": "posthog", "companyName": "PostHog", "industry": "Analytics / DevTools" },
+    { "token": "linear", "companyName": "Linear", "industry": "Productivity / SaaS" },
+    { "token": "modal", "companyName": "Modal", "industry": "AI / Infra" },
+    { "token": "langchain", "companyName": "LangChain", "industry": "AI / DevTools" },
+    { "token": "fireworks", "companyName": "Fireworks AI", "industry": "AI / Infra" },
+    { "token": "baseten", "companyName": "Baseten", "industry": "AI / Infra" },
+    { "token": "deepgram", "companyName": "Deepgram", "industry": "AI / Voice" },
+    { "token": "cognition", "companyName": "Cognition", "industry": "AI / DevTools" },
+    { "token": "suno", "companyName": "Suno", "industry": "AI / Music" },
+    { "token": "workos", "companyName": "WorkOS", "industry": "Auth / SaaS" },
+    { "token": "render", "companyName": "Render", "industry": "Cloud / Infra" },
+    { "token": "merge", "companyName": "Merge", "industry": "API / SaaS" },
+    { "token": "anyscale", "companyName": "Anyscale", "industry": "AI / Infra" },
+    { "token": "openai", "companyName": "OpenAI", "industry": "AI / Research" },
+    { "token": "ramp", "companyName": "Ramp", "industry": "Fintech SaaS" }
   ],
   "smartrecruiters": [
     { "token": "Swiggy", "companyName": "Swiggy", "industry": "Consumer / FoodTech / Ops", "maxPages": 3 },
-    { "token": "BoschGroup", "companyName": "Bosch India", "industry": "Automotive / Manufacturing / Engineering", "maxPages": 3 },
-    { "token": "Eurofins", "companyName": "Eurofins India", "industry": "Biotech / Pharma / Science", "maxPages": 3 },
+    { "token": "BoschGroup", "companyName": "Bosch India", "industry": "Automotive / Manufacturing / Engineering", "maxPages": 5 },
+    { "token": "Eurofins", "companyName": "Eurofins India", "industry": "Biotech / Pharma / Science", "maxPages": 4 },
+    { "token": "Wise", "companyName": "Wise", "industry": "Fintech / Payments", "maxPages": 2 },
+    { "token": "Continental", "companyName": "Continental India", "industry": "Automotive / Engineering", "maxPages": 2 },
+    { "token": "Unacademy", "companyName": "Unacademy", "industry": "EdTech", "maxPages": 1 },
     { "token": "WesternDigital", "companyName": "Western Digital", "industry": "Hardware / Storage", "maxPages": 1 }
   ]
 }

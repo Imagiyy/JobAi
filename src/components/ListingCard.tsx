@@ -147,6 +147,11 @@ export function ListingCard({
                 Unpaid
               </span>
             )}
+            {listing.passout_years && listing.passout_years.length > 0 && (
+              <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-800 ring-1 ring-violet-200">
+                Batch {listing.passout_years.join(", ")}
+              </span>
+            )}
           </div>
 
           <h2 className="mt-2 text-lg font-semibold leading-snug text-slate-900">

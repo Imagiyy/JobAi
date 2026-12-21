@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   buildDedupKey,
   checkScamFlags,
+  extractPassoutYears,
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
@@ -88,10 +89,10 @@ export const ashbyConnector: SourceConnector = {
           if (!isIndiaEligible(locPrimary, secondary)) continue;
 
           const externalId = `${seed.token}:${job.id}`;
-          const summaryPlain = stripHtmlToPlainText(
-            job.descriptionPlain || job.descriptionHtml,
-            500
-          );
+          const rawDesc = job.descriptionPlain || job.descriptionHtml;
+          const fullPlain = stripHtmlToPlainText(rawDesc, 4000);
+          const summaryPlain = stripHtmlToPlainText(rawDesc, 500);
+          const passoutYears = extractPassoutYears(title, fullPlain);
           const { city, state } = parseIndianLocation(
             `${locPrimary} ${secondary.join(" ")}`
           );
@@ -125,6 +126,7 @@ export const ashbyConnector: SourceConnector = {
             industry: seed.industry ?? null,
             experience_level: inferExperienceLevel(title, summaryPlain),
             education_level: "any",
+            passout_years: passoutYears,
             city,
             state,
             country_code: "IN",

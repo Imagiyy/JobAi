@@ -1,6 +1,7 @@
 import {
   buildDedupKey,
   checkScamFlags,
+  extractPassoutYears,
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
@@ -61,7 +62,9 @@ export const remoteOkConnector: SourceConnector = {
         if (!isIndiaEligible(locationText)) continue;
 
         const externalId = String(job.id);
+        const fullPlain = stripHtmlToPlainText(job.description, 4000);
         const summaryPlain = stripHtmlToPlainText(job.description, 500);
+        const passoutYears = extractPassoutYears(title, fullPlain);
         const { city, state } = parseIndianLocation(locationText);
         const tags = Array.isArray(job.tags) ? job.tags.join(" ") : "";
         const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
@@ -95,6 +98,7 @@ export const remoteOkConnector: SourceConnector = {
           industry: null,
           experience_level: inferExperienceLevel(title, summaryPlain),
           education_level: "any",
+          passout_years: passoutYears,
           city,
           state,
           country_code: "IN",

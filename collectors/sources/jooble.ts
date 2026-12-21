@@ -1,6 +1,7 @@
 import {
   buildDedupKey,
   checkScamFlags,
+  extractPassoutYears,
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
@@ -36,7 +37,7 @@ interface JoobleResponse {
   jobs?: JoobleJob[];
 }
 
-// 12 focused queries × 2 cloud runs/day = 24 req/day (well under Jooble's ~100/day free cap).
+// 20 focused India queries × 2 cloud runs/day = 40 req/day (well under Jooble's ~100/day free cap).
 const DEFAULT_QUERIES = [
   { keywords: "internship", location: "India", page: 1 },
   { keywords: "fresher", location: "India", page: 1 },
@@ -50,6 +51,14 @@ const DEFAULT_QUERIES = [
   { keywords: "operations associate fresher", location: "India", page: 1 },
   { keywords: "data analyst intern", location: "India", page: 1 },
   { keywords: "teacher tutor part time", location: "India", page: 1 },
+  { keywords: "intern", location: "Bengaluru", page: 1 },
+  { keywords: "intern", location: "Mumbai", page: 1 },
+  { keywords: "intern", location: "Delhi", page: 1 },
+  { keywords: "intern", location: "Hyderabad", page: 1 },
+  { keywords: "intern", location: "Pune", page: 1 },
+  { keywords: "intern", location: "Chennai", page: 1 },
+  { keywords: "work from home fresher", location: "India", page: 1 },
+  { keywords: "customer support fresher", location: "India", page: 1 },
 ];
 
 export const joobleConnector: SourceConnector = {
@@ -105,6 +114,7 @@ export const joobleConnector: SourceConnector = {
           const companyName = (job.company ?? "Not Listed").trim() || "Not Listed";
           const locationText = job.location ?? "India";
           const summaryPlain = stripHtmlToPlainText(job.snippet, 500);
+          const passoutYears = extractPassoutYears(title, summaryPlain);
           const { city, state } = parseIndianLocation(locationText);
           const workMode = inferWorkMode(locationText, title);
           const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
@@ -134,6 +144,7 @@ export const joobleConnector: SourceConnector = {
             industry: null,
             experience_level: inferExperienceLevel(title, summaryPlain),
             education_level: "any",
+            passout_years: passoutYears,
             city,
             state,
             country_code: "IN",

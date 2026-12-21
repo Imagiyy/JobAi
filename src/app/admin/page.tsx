@@ -61,6 +61,7 @@ interface SubmissionTicket {
   pay_period: string | null;
   is_unpaid: boolean;
   is_gov_psu: boolean;
+  passout_years?: number[];
   gov_meta: Record<string, unknown> | null;
   deadline: string | null;
   status: "pending" | "approved" | "rejected";
@@ -92,6 +93,7 @@ export default function AdminPage() {
   const [isGovPsu, setIsGovPsu] = useState(true);
   const [isUnpaid, setIsUnpaid] = useState(false);
   const [deadline, setDeadline] = useState("");
+  const [passoutYearsText, setPassoutYearsText] = useState("");
   const [vacancies, setVacancies] = useState("");
   const [officialFee, setOfficialFee] = useState("");
   const [ageLimit, setAgeLimit] = useState("");
@@ -106,7 +108,7 @@ export default function AdminPage() {
       supabase
         .from("opportunity_submissions")
         .select(
-          "id, title, company_name, apply_url, summary_plain, employment_type, work_mode, field, industry, experience_level, city, state, country_code, currency, pay_min, pay_max, pay_period, is_unpaid, is_gov_psu, gov_meta, deadline, status, admin_note, created_at"
+          "id, title, company_name, apply_url, summary_plain, employment_type, work_mode, field, industry, experience_level, city, state, country_code, currency, pay_min, pay_max, pay_period, is_unpaid, is_gov_psu, passout_years, gov_meta, deadline, status, admin_note, created_at"
         )
         .order("created_at", { ascending: false })
         .limit(50),
@@ -193,6 +195,11 @@ export default function AdminPage() {
         }
       : null;
 
+    const passoutYears = passoutYearsText
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 2018 && n <= 2031);
+
     const { error } = await supabase.from("listings").insert({
       source_id: "manual_gov",
       external_id: externalId,
@@ -208,6 +215,7 @@ export default function AdminPage() {
       state: stateName.trim() || null,
       country_code: "IN",
       currency: "INR",
+      passout_years: passoutYears,
       is_unpaid: isUnpaid,
       is_gov_psu: isGovPsu,
       gov_meta: govMeta && Object.keys(govMeta).length > 0 ? govMeta : null,
@@ -231,6 +239,7 @@ export default function AdminPage() {
     setCity("");
     setStateName("");
     setDeadline("");
+    setPassoutYearsText("");
     setVacancies("");
     setOfficialFee("");
     setAgeLimit("");
@@ -332,6 +341,7 @@ export default function AdminPage() {
         pay_period: ticket.pay_period,
         is_unpaid: ticket.is_unpaid,
         is_gov_psu: ticket.is_gov_psu,
+        passout_years: ticket.passout_years ?? [],
         gov_meta: ticket.gov_meta,
         deadline: ticket.deadline,
         posted_at: new Date().toISOString(),
@@ -656,6 +666,16 @@ export default function AdminPage() {
                       value={deadline}
                       onChange={(e) => setDeadline(e.target.value)}
                       className="rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                    Batch year(s)
+                    <input
+                      type="text"
+                      placeholder="e.g. 2026, 2027"
+                      value={passoutYearsText}
+                      onChange={(e) => setPassoutYearsText(e.target.value)}
+                      className="w-36 rounded-lg border border-slate-300 px-2 py-1 text-sm"
                     />
                   </label>
                 </div>

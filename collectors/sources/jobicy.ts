@@ -1,6 +1,7 @@
 import {
   buildDedupKey,
   checkScamFlags,
+  extractPassoutYears,
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
@@ -72,10 +73,15 @@ export const jobicyConnector: SourceConnector = {
         if (!isIndiaEligible(geo)) continue;
 
         const externalId = String(job.id ?? applyUrl).slice(0, 200);
+        const fullPlain = stripHtmlToPlainText(
+          job.jobDescription || job.jobExcerpt,
+          4000
+        );
         const summaryPlain = stripHtmlToPlainText(
           job.jobExcerpt || job.jobDescription,
           500
         );
+        const passoutYears = extractPassoutYears(title, fullPlain);
         const { city, state } = parseIndianLocation(geo);
         const rawType = Array.isArray(job.jobType) ? job.jobType.join(" ") : null;
         const payMin = parseOptionalNumber(job.annualSalaryMin);
@@ -106,6 +112,7 @@ export const jobicyConnector: SourceConnector = {
             summaryPlain
           ),
           education_level: "any",
+          passout_years: passoutYears,
           city,
           state,
           country_code: "IN",

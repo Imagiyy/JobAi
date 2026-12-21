@@ -44,6 +44,7 @@ export interface NormalizedListing {
   industry: string | null;
   experience_level: ExperienceLevel;
   education_level: EducationLevel;
+  passout_years: number[];
   city: string | null;
   state: string | null;
   country_code: string;
