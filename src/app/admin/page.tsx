@@ -1,0 +1,611 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { SiteFooter } from "@/components/SiteFooter";
+import { WorkspaceHeader } from "@/components/WorkspaceHeader";
+import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
+import { isSafeHttpUrl } from "@/lib/supabasePublic";
+
+interface SyncRunRow {
+  id: string;
+  source_id: string;
+  started_at: string;
+  status: string;
+  fetched_count: number;
+  inserted_count: number;
+  updated_count: number;
+  expired_count: number;
+  error_message: string | null;
+}
+
+interface ReportRow {
+  id: string;
+  listing_id: string;
+  reason: string;
+  details: string;
+  status: string;
+  created_at: string;
+  listings: {
+    id: string;
+    title: string;
+    company_name: string;
+    scam_flag: boolean;
+    status: string;
+  } | null;
+}
+
+interface SourceRow {
+  id: string;
+  name: string;
+  is_enabled: boolean;
+  last_synced_at: string | null;
+}
+
+export default function AdminPage() {
+  const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [tab, setTab] = useState<"curate" | "reports" | "health">("curate");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const [reports, setReports] = useState<ReportRow[]>([]);
+  const [runs, setRuns] = useState<SyncRunRow[]>([]);
+  const [sources, setSources] = useState<SourceRow[]>([]);
+
+  // Quick curation form for Gov/PSU & local non-tech internships.
+  const [title, setTitle] = useState("");
+  const [company, setCompany] = useState("");
+  const [applyUrl, setApplyUrl] = useState("");
+  const [summary, setSummary] = useState("");
+  const [employmentType, setEmploymentType] = useState("gov_psu");
+  const [workMode, setWorkMode] = useState("onsite");
+  const [city, setCity] = useState("");
+  const [stateName, setStateName] = useState("");
+  const [isGovPsu, setIsGovPsu] = useState(true);
+  const [isUnpaid, setIsUnpaid] = useState(false);
+  const [deadline, setDeadline] = useState("");
+  const [vacancies, setVacancies] = useState("");
+  const [officialFee, setOfficialFee] = useState("");
+  const [ageLimit, setAgeLimit] = useState("");
+  const [adNumber, setAdNumber] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function refreshAdminData() {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+
+    const [repRes, runRes, srcRes] = await Promise.all([
+      supabase
+        .from("listing_reports")
+        .select(
+          "id, listing_id, reason, details, status, created_at, listings (id, title, company_name, scam_flag, status)"
+        )
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("sync_runs")
+        .select(
+          "id, source_id, started_at, status, fetched_count, inserted_count, updated_count, expired_count, error_message"
+        )
+        .order("started_at", { ascending: false })
+        .limit(40),
+      supabase
+        .from("sources")
+        .select("id, name, is_enabled, last_synced_at")
+        .order("id"),
+    ]);
+
+    setReports((repRes.data ?? []) as unknown as ReportRow[]);
+    setRuns((runRes.data ?? []) as SyncRunRow[]);
+    setSources((srcRes.data ?? []) as SourceRow[]);
+  }
+
+  useEffect(() => {
+    async function checkAdmin() {
+      const supabase = getSupabaseBrowser();
+      if (!supabase) {
+        await Promise.resolve();
+        setLoading(false);
+        return;
+      }
+      const { data: auth } = await supabase.auth.getUser();
+      const uid = auth.user?.id;
+      if (!uid) {
+        setLoading(false);
+        return;
+      }
+
+      const { data: prof } = await supabase
+        .from("user_profiles")
+        .select("role")
+        .eq("user_id", uid)
+        .maybeSingle();
+
+      if (prof?.role === "admin") {
+        setIsAdmin(true);
+        await refreshAdminData();
+      }
+      setLoading(false);
+    }
+
+    checkAdmin();
+  }, []);
+
+  async function handleAddCurated(e: React.FormEvent) {
+    e.preventDefault();
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+
+    if (!isSafeHttpUrl(applyUrl)) {
+      setMsg("Please enter a valid http:// or https:// official URL.");
+      return;
+    }
+
+    setSubmitting(true);
+    setMsg(null);
+    const dedupKey = [company, title, city || "india"]
+      .map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
+      .join("|");
+    const externalId = `curated-${Date.now()}`;
+
+    const govMeta = isGovPsu
+      ? {
+          ...(vacancies.trim() ? { vacancies: vacancies.trim() } : {}),
+          ...(officialFee.trim() ? { official_fee: officialFee.trim() } : {}),
+          ...(ageLimit.trim() ? { age_limit_note: ageLimit.trim() } : {}),
+          ...(adNumber.trim() ? { ad_number: adNumber.trim() } : {}),
+        }
+      : null;
+
+    const { error } = await supabase.from("listings").insert({
+      source_id: "manual_gov",
+      external_id: externalId,
+      title: title.trim(),
+      company_name: company.trim(),
+      summary_plain: summary.trim().slice(0, 500),
+      apply_url: applyUrl.trim(),
+      attribution_name: isGovPsu ? "Official Portal (Curated)" : "Curated Submission",
+      attribution_url: applyUrl.trim(),
+      employment_type: employmentType,
+      work_mode: workMode,
+      city: city.trim() || null,
+      state: stateName.trim() || null,
+      country_code: "IN",
+      currency: "INR",
+      is_unpaid: isUnpaid,
+      is_gov_psu: isGovPsu,
+      gov_meta: govMeta && Object.keys(govMeta).length > 0 ? govMeta : null,
+      deadline: deadline || null,
+      posted_at: new Date().toISOString(),
+      dedup_key: dedupKey,
+      listing_origin: "curated",
+      status: "active",
+    });
+
+    setSubmitting(false);
+    if (error) {
+      setMsg(`Could not add listing: ${error.message}`);
+      return;
+    }
+
+    setTitle("");
+    setCompany("");
+    setApplyUrl("");
+    setSummary("");
+    setCity("");
+    setStateName("");
+    setDeadline("");
+    setVacancies("");
+    setOfficialFee("");
+    setAgeLimit("");
+    setAdNumber("");
+    setMsg("Published curated listing! It will appear on Browse within ~1 min.");
+  }
+
+  async function resolveReport(
+    reportId: string,
+    listingId: string,
+    action: "hide" | "restore" | "dismiss"
+  ) {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+
+    if (action === "hide") {
+      await supabase
+        .from("listings")
+        .update({ status: "hidden", scam_flag: true })
+        .eq("id", listingId);
+      await supabase
+        .from("listing_reports")
+        .update({ status: "resolved" })
+        .eq("id", reportId);
+    } else if (action === "restore") {
+      await supabase
+        .from("listings")
+        .update({ status: "active", scam_flag: false, scam_reason: null })
+        .eq("id", listingId);
+      await supabase
+        .from("listing_reports")
+        .update({ status: "dismissed" })
+        .eq("id", reportId);
+    } else {
+      await supabase
+        .from("listing_reports")
+        .update({ status: "dismissed" })
+        .eq("id", reportId);
+    }
+    await refreshAdminData();
+  }
+
+  async function toggleSource(sourceId: string, enabled: boolean) {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    await supabase
+      .from("sources")
+      .update({ is_enabled: enabled })
+      .eq("id", sourceId);
+    await refreshAdminData();
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <WorkspaceHeader />
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+          Admin Curation &amp; Health
+        </h1>
+
+        {loading ? (
+          <div className="mt-6 h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />
+        ) : !isAdmin ? (
+          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-8 text-center">
+            <p className="font-medium text-slate-900">Admin access only.</p>
+            <p className="mt-1 text-sm text-slate-600">
+              Sign in with an account promoted to <code>role = &apos;admin&apos;</code> in
+              Supabase <code>user_profiles</code>.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setTab("curate")}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  tab === "curate"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200"
+                }`}
+              >
+                Add Gov/PSU / Internship
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("reports")}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  tab === "reports"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200"
+                }`}
+              >
+                Reports ({reports.filter((r) => r.status === "open").length} open)
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("health")}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  tab === "health"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200"
+                }`}
+              >
+                Source Health
+              </button>
+            </div>
+
+            {msg && (
+              <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm text-indigo-900">
+                {msg}
+              </div>
+            )}
+
+            {tab === "curate" && (
+              <form
+                onSubmit={handleAddCurated}
+                className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-xs font-medium text-slate-700">
+                    Role / Notice Title *
+                    <input
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Organization / Department *
+                    <input
+                      required
+                      value={company}
+                      onChange={(e) => setCompany(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+
+                <label className="block text-xs font-medium text-slate-700">
+                  Official Application / Notice URL (https://...) *
+                  <input
+                    required
+                    type="url"
+                    value={applyUrl}
+                    onChange={(e) => setApplyUrl(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+
+                <label className="block text-xs font-medium text-slate-700">
+                  Short plain-text summary (max 500 chars) *
+                  <textarea
+                    required
+                    rows={3}
+                    maxLength={500}
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </label>
+
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <label className="text-xs font-medium text-slate-700">
+                    Type
+                    <select
+                      value={employmentType}
+                      onChange={(e) => setEmploymentType(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+                    >
+                      <option value="gov_psu">Gov / PSU</option>
+                      <option value="internship">Internship</option>
+                      <option value="apprenticeship">Apprenticeship</option>
+                      <option value="full_time">Full-time</option>
+                      <option value="part_time">Part-time</option>
+                      <option value="freelance">Freelance</option>
+                      <option value="contract">Contract</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Work Mode
+                    <select
+                      value={workMode}
+                      onChange={(e) => setWorkMode(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+                    >
+                      <option value="onsite">On-site</option>
+                      <option value="hybrid">Hybrid</option>
+                      <option value="remote">Remote</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    City
+                    <input
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    State
+                    <input
+                      value={stateName}
+                      onChange={(e) => setStateName(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap gap-5 pt-1">
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={isGovPsu}
+                      onChange={(e) => setIsGovPsu(e.target.checked)}
+                    />
+                    Gov / PSU posting
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={isUnpaid}
+                      onChange={(e) => setIsUnpaid(e.target.checked)}
+                    />
+                    Unpaid internship
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                    Deadline
+                    <input
+                      type="date"
+                      value={deadline}
+                      onChange={(e) => setDeadline(e.target.value)}
+                      className="rounded-lg border border-slate-300 px-2 py-1 text-sm"
+                    />
+                  </label>
+                </div>
+
+                {isGovPsu && (
+                  <div className="grid gap-3 rounded-lg border border-sky-100 bg-sky-50/60 p-4 sm:grid-cols-2">
+                    <input
+                      placeholder="Vacancies (e.g. 240 posts)"
+                      value={vacancies}
+                      onChange={(e) => setVacancies(e.target.value)}
+                      className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                    />
+                    <input
+                      placeholder="Official exam fee (e.g. ₹100; exemptions apply)"
+                      value={officialFee}
+                      onChange={(e) => setOfficialFee(e.target.value)}
+                      className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                    />
+                    <input
+                      placeholder="Age limit note (e.g. 18–30 yrs)"
+                      value={ageLimit}
+                      onChange={(e) => setAgeLimit(e.target.value)}
+                      className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                    />
+                    <input
+                      placeholder="Advertisement / Notice number"
+                      value={adNumber}
+                      onChange={(e) => setAdNumber(e.target.value)}
+                      className="rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
+                >
+                  {submitting ? "Publishing…" : "Publish curated listing"}
+                </button>
+              </form>
+            )}
+
+            {tab === "reports" && (
+              <div className="mt-6 space-y-3">
+                {reports.length === 0 ? (
+                  <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                    No reports filed yet.
+                  </p>
+                ) : (
+                  reports.map((rep) => (
+                    <div
+                      key={rep.id}
+                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {rep.listings?.title ?? rep.listing_id}
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          Reason: <strong>{rep.reason}</strong> · Report status:{" "}
+                          {rep.status} · Listing flagged:{" "}
+                          {rep.listings?.scam_flag ? "YES" : "no"}
+                        </p>
+                        {rep.details && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            “{rep.details}”
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resolveReport(rep.id, rep.listing_id, "hide")
+                          }
+                          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white"
+                        >
+                          Hide listing
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resolveReport(rep.id, rep.listing_id, "restore")
+                          }
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white"
+                        >
+                          Restore
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            resolveReport(rep.id, rep.listing_id, "dismiss")
+                          }
+                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {tab === "health" && (
+              <div className="mt-6 space-y-6">
+                <section className="rounded-xl border border-slate-200 bg-white p-5">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Sources (toggle on/off for quick takedowns)
+                  </h2>
+                  <div className="mt-3 divide-y divide-slate-100">
+                    {sources.map((s) => (
+                      <div
+                        key={s.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                      >
+                        <div>
+                          <span className="font-medium text-slate-900">{s.name}</span>{" "}
+                          <span className="text-xs text-slate-500">({s.id})</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleSource(s.id, !s.is_enabled)}
+                          className={`rounded-full px-3 py-1 text-xs font-medium ${
+                            s.is_enabled
+                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                              : "bg-slate-100 text-slate-600 ring-1 ring-slate-300"
+                          }`}
+                        >
+                          {s.is_enabled ? "Enabled" : "Disabled"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-5">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Recent sync runs
+                  </h2>
+                  <table className="mt-3 w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 text-slate-500">
+                      <tr>
+                        <th className="py-2 pr-3">Source</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 pr-3">Fetched</th>
+                        <th className="py-2 pr-3">Ins / Upd / Exp</th>
+                        <th className="py-2">Started</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {runs.map((r) => (
+                        <tr key={r.id}>
+                          <td className="py-2 pr-3 font-medium">{r.source_id}</td>
+                          <td className="py-2 pr-3">{r.status}</td>
+                          <td className="py-2 pr-3">{r.fetched_count}</td>
+                          <td className="py-2 pr-3">
+                            {r.inserted_count} / {r.updated_count} / {r.expired_count}
+                          </td>
+                          <td className="py-2 text-slate-500">
+                            {new Date(r.started_at).toLocaleString("en-IN", {
+                              timeZone: "Asia/Kolkata",
+                            })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      <SiteFooter />
+    </div>
+  );
+}

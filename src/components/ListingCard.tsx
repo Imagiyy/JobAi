@@ -1,5 +1,6 @@
 import { isSafeHttpUrl } from "@/lib/supabasePublic";
 import type { PublicListing } from "@/types/listing";
+import type { TrackerStatus, UserListingAction } from "@/types/user";
 
 const TYPE_LABELS: Record<string, string> = {
   internship: "Internship",
@@ -68,7 +69,25 @@ function formatPay(listing: PublicListing): string | null {
   return `${fmt(single)}${periodSuffix}`;
 }
 
-export function ListingCard({ listing }: { listing: PublicListing }) {
+export function ListingCard({
+  listing,
+  matchScore,
+  action,
+  onToggleBookmark,
+  onToggleHide,
+  onStatusChange,
+  onReport,
+  isExpired,
+}: {
+  listing: PublicListing;
+  matchScore?: number | null;
+  action?: UserListingAction;
+  onToggleBookmark?: (listingId: string) => void;
+  onToggleHide?: (listingId: string) => void;
+  onStatusChange?: (listingId: string, status: TrackerStatus) => void;
+  onReport?: (listing: PublicListing) => void;
+  isExpired?: boolean;
+}) {
   const safeApplyUrl = isSafeHttpUrl(listing.apply_url) ? listing.apply_url : "#";
   const safeAttributionUrl = isSafeHttpUrl(listing.attribution_url)
     ? listing.attribution_url
@@ -85,12 +104,24 @@ export function ListingCard({ listing }: { listing: PublicListing }) {
   const deadlineDate = formatDate(listing.deadline);
   const payText = formatPay(listing);
   const isSample = listing.title.startsWith("[SAMPLE]");
+  const bookmarked = action?.is_bookmarked ?? false;
+  const trackerStatus = action?.tracker_status ?? "none";
 
   return (
     <article className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300 hover:shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            {typeof matchScore === "number" && (
+              <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                {matchScore}% match
+              </span>
+            )}
+            {isExpired && (
+              <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
+                Expired
+              </span>
+            )}
             {listing.is_gov_psu && (
               <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-200">
                 Gov / PSU
@@ -203,14 +234,70 @@ export function ListingCard({ listing }: { listing: PublicListing }) {
           </span>
         </div>
 
-        <a
-          href={safeApplyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
-        >
-          Apply on original site ↗
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          {onToggleBookmark && (
+            <button
+              type="button"
+              onClick={() => onToggleBookmark(listing.id)}
+              className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                bookmarked
+                  ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {bookmarked ? "Saved" : "Save"}
+            </button>
+          )}
+
+          {onStatusChange && (
+            <select
+              aria-label="Application status"
+              value={trackerStatus}
+              onChange={(e) =>
+                onStatusChange(listing.id, e.target.value as TrackerStatus)
+              }
+              className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="none">Track…</option>
+              <option value="saved">Saved</option>
+              <option value="applied">Applied</option>
+              <option value="interviewing">Interviewing</option>
+              <option value="offer">Offer</option>
+              <option value="rejected">Rejected</option>
+              <option value="withdrawn">Withdrawn</option>
+            </select>
+          )}
+
+          {onToggleHide && (
+            <button
+              type="button"
+              onClick={() => onToggleHide(listing.id)}
+              className="min-h-[36px] rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+            >
+              Hide
+            </button>
+          )}
+
+          {onReport && (
+            <button
+              type="button"
+              onClick={() => onReport(listing)}
+              className="min-h-[36px] rounded-lg px-2 py-1.5 text-xs text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+              title="Report broken link or scam"
+            >
+              Report
+            </button>
+          )}
+
+          <a
+            href={safeApplyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[36px] items-center justify-center rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 sm:text-sm"
+          >
+            Apply ↗
+          </a>
+        </div>
       </div>
     </article>
   );
