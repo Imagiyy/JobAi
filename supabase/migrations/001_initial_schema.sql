@@ -180,6 +180,13 @@ create policy "Public read active listings"
   to anon, authenticated
   using (status = 'active' and scam_flag = false);
 
+-- Explicit least-privilege schema/table grants (required on newer Supabase projects
+-- where Data API roles do not get default grants automatically).
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.sources, public.listings to anon, authenticated;
+grant all privileges on table public.sources, public.sync_runs, public.raw_listings, public.listings to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
 -- Lock down internal tables completely from browser clients.
 revoke all on public.raw_listings, public.sync_runs from anon, authenticated;
 
