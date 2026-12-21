@@ -41,12 +41,41 @@ interface SourceRow {
   last_synced_at: string | null;
 }
 
+interface SubmissionTicket {
+  id: string;
+  title: string;
+  company_name: string;
+  apply_url: string;
+  summary_plain: string;
+  employment_type: string;
+  work_mode: string;
+  field: string | null;
+  industry: string | null;
+  experience_level: string;
+  city: string | null;
+  state: string | null;
+  country_code: string;
+  currency: string;
+  pay_min: number | null;
+  pay_max: number | null;
+  pay_period: string | null;
+  is_unpaid: boolean;
+  is_gov_psu: boolean;
+  gov_meta: Record<string, unknown> | null;
+  deadline: string | null;
+  status: "pending" | "approved" | "rejected";
+  admin_note: string;
+  created_at: string;
+}
+
 export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [tab, setTab] = useState<"curate" | "reports" | "health">("curate");
+  const [tab, setTab] = useState<"tickets" | "curate" | "reports" | "health">("tickets");
   const [msg, setMsg] = useState<string | null>(null);
 
+  const [tickets, setTickets] = useState<SubmissionTicket[]>([]);
+  const [ticketNotes, setTicketNotes] = useState<Record<string, string>>({});
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [runs, setRuns] = useState<SyncRunRow[]>([]);
   const [sources, setSources] = useState<SourceRow[]>([]);
@@ -73,7 +102,14 @@ export default function AdminPage() {
     const supabase = getSupabaseBrowser();
     if (!supabase) return;
 
-    const [repRes, runRes, srcRes] = await Promise.all([
+    const [tktRes, repRes, runRes, srcRes] = await Promise.all([
+      supabase
+        .from("opportunity_submissions")
+        .select(
+          "id, title, company_name, apply_url, summary_plain, employment_type, work_mode, field, industry, experience_level, city, state, country_code, currency, pay_min, pay_max, pay_period, is_unpaid, is_gov_psu, gov_meta, deadline, status, admin_note, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(50),
       supabase
         .from("listing_reports")
         .select(
@@ -94,6 +130,7 @@ export default function AdminPage() {
         .order("id"),
     ]);
 
+    setTickets((tktRes.data ?? []) as SubmissionTicket[]);
     setReports((repRes.data ?? []) as unknown as ReportRow[]);
     setRuns((runRes.data ?? []) as SyncRunRow[]);
     setSources((srcRes.data ?? []) as SourceRow[]);
@@ -236,6 +273,94 @@ export default function AdminPage() {
     await refreshAdminData();
   }
 
+  async function reviewTicket(
+    ticket: SubmissionTicket,
+    decision: "approve" | "reject"
+  ) {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    setMsg(null);
+    const note = (ticketNotes[ticket.id] ?? "").trim().slice(0, 400);
+
+    if (decision === "reject") {
+      const { error } = await supabase
+        .from("opportunity_submissions")
+        .update({
+          status: "rejected",
+          admin_note: note,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", ticket.id);
+      setMsg(error ? `Reject failed: ${error.message}` : "Ticket rejected.");
+      await refreshAdminData();
+      return;
+    }
+
+    if (!isSafeHttpUrl(ticket.apply_url)) {
+      setMsg("Blocked: ticket URL is not http(s).");
+      return;
+    }
+
+    const dedupKey = [ticket.company_name, ticket.title, ticket.city || "india"]
+      .map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
+      .join("|");
+
+    const { data: inserted, error: insErr } = await supabase
+      .from("listings")
+      .insert({
+        source_id: "manual_gov",
+        external_id: `community-${ticket.id}`,
+        title: ticket.title,
+        company_name: ticket.company_name,
+        summary_plain: ticket.summary_plain.slice(0, 500),
+        apply_url: ticket.apply_url,
+        attribution_name: ticket.is_gov_psu
+          ? "Official Portal (Verified)"
+          : "Community Submission (Verified)",
+        attribution_url: ticket.apply_url,
+        employment_type: ticket.employment_type,
+        work_mode: ticket.work_mode,
+        field: ticket.field,
+        industry: ticket.industry,
+        experience_level: ticket.experience_level,
+        city: ticket.city,
+        state: ticket.state,
+        country_code: ticket.country_code || "IN",
+        currency: ticket.currency || "INR",
+        pay_min: ticket.pay_min,
+        pay_max: ticket.pay_max,
+        pay_period: ticket.pay_period,
+        is_unpaid: ticket.is_unpaid,
+        is_gov_psu: ticket.is_gov_psu,
+        gov_meta: ticket.gov_meta,
+        deadline: ticket.deadline,
+        posted_at: new Date().toISOString(),
+        dedup_key: dedupKey,
+        listing_origin: "community_submission",
+        status: "active",
+      })
+      .select("id")
+      .single();
+
+    if (insErr) {
+      setMsg(`Publish failed: ${insErr.message}`);
+      return;
+    }
+
+    await supabase
+      .from("opportunity_submissions")
+      .update({
+        status: "approved",
+        admin_note: note,
+        published_listing_id: inserted?.id ?? null,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", ticket.id);
+
+    setMsg("Ticket approved and published live!");
+    await refreshAdminData();
+  }
+
   async function toggleSource(sourceId: string, enabled: boolean) {
     const supabase = getSupabaseBrowser();
     if (!supabase) return;
@@ -268,6 +393,17 @@ export default function AdminPage() {
         ) : (
           <>
             <div className="mt-5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setTab("tickets")}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  tab === "tickets"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200"
+                }`}
+              >
+                Tickets ({tickets.filter((t) => t.status === "pending").length} pending)
+              </button>
               <button
                 type="button"
                 onClick={() => setTab("curate")}
@@ -306,6 +442,97 @@ export default function AdminPage() {
             {msg && (
               <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm text-indigo-900">
                 {msg}
+              </div>
+            )}
+
+            {tab === "tickets" && (
+              <div className="mt-6 space-y-3">
+                {tickets.length === 0 ? (
+                  <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                    No user-submitted tickets yet. Logged-in users can submit
+                    openings at <code>/submit</code>.
+                  </p>
+                ) : (
+                  tickets.map((t) => {
+                    const safeUrl = isSafeHttpUrl(t.apply_url) ? t.apply_url : null;
+                    return (
+                      <div
+                        key={t.id}
+                        className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                  t.status === "approved"
+                                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                    : t.status === "rejected"
+                                      ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                                      : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                                }`}
+                              >
+                                {t.status}
+                              </span>
+                              <span className="text-xs text-slate-500">
+                                {t.employment_type} · {t.work_mode}
+                                {t.is_unpaid ? " · UNPAID" : ""}
+                                {t.is_gov_psu ? " · GOV/PSU" : ""}
+                              </span>
+                            </div>
+                            <h2 className="mt-1 text-base font-semibold text-slate-900">
+                              {t.title} — {t.company_name}
+                            </h2>
+                            <p className="mt-1 text-sm text-slate-600">
+                              {t.summary_plain}
+                            </p>
+                            {safeUrl && (
+                              <a
+                                href={safeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-block text-xs font-medium text-indigo-700 underline"
+                              >
+                                Verify original link ↗
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        {t.status === "pending" && (
+                          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                            <input
+                              type="text"
+                              placeholder="Optional note shown to submitter…"
+                              value={ticketNotes[t.id] ?? ""}
+                              onChange={(e) =>
+                                setTicketNotes((prev) => ({
+                                  ...prev,
+                                  [t.id]: e.target.value,
+                                }))
+                              }
+                              className="min-h-[36px] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => reviewTicket(t, "approve")}
+                              className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+                            >
+                              Approve &amp; Publish
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => reviewTicket(t, "reject")}
+                              className="rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-rose-700"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
               </div>
             )}
 

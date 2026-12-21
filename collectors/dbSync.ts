@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ConnectorResult, NormalizedListing } from "./types";
 
 const CHUNK_SIZE = 100;
-const ATS_SOURCES = new Set(["greenhouse", "lever", "ashby"]);
+const ATS_SOURCES = new Set(["greenhouse", "lever", "ashby", "smartrecruiters"]);
 
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];

@@ -36,6 +36,7 @@ interface JoobleResponse {
   jobs?: JoobleJob[];
 }
 
+// 12 focused queries × 2 cloud runs/day = 24 req/day (well under Jooble's ~100/day free cap).
 const DEFAULT_QUERIES = [
   { keywords: "internship", location: "India", page: 1 },
   { keywords: "fresher", location: "India", page: 1 },
@@ -43,6 +44,12 @@ const DEFAULT_QUERIES = [
   { keywords: "hr finance intern", location: "India", page: 1 },
   { keywords: "content writer freelance", location: "India", page: 1 },
   { keywords: "part time", location: "India", page: 1 },
+  { keywords: "sales executive fresher", location: "India", page: 1 },
+  { keywords: "accountant fresher", location: "India", page: 1 },
+  { keywords: "graphic designer intern", location: "India", page: 1 },
+  { keywords: "operations associate fresher", location: "India", page: 1 },
+  { keywords: "data analyst intern", location: "India", page: 1 },
+  { keywords: "teacher tutor part time", location: "India", page: 1 },
 ];
 
 export const joobleConnector: SourceConnector = {

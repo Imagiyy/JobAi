@@ -58,8 +58,8 @@ export async function getActiveListings(): Promise<{
     .eq("scam_flag", false)
     .order("is_gov_psu", { ascending: false })
     .order("posted_at", { ascending: false, nullsFirst: false })
-    // Covers current ~906 active rows cleanly; switch to server-side pagination past ~1,500–2,000 rows.
-    .limit(1500);
+    // Covers ~2,000+ active rows cleanly; switch to server-side pagination past ~2,500 rows.
+    .limit(2500);
 
   if (error) {
     return {

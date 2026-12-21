@@ -161,6 +161,7 @@ export function WorkspaceHeader() {
 
           <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-1.5">
             {navLink("/", "Browse")}
+            {user && navLink("/submit", "Submit Role")}
             {user && navLink("/tracker", "My Tracker")}
             {user && navLink("/settings", "Preferences")}
             {user && profile?.role === "admin" && navLink("/admin", "Admin")}

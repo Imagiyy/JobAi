@@ -7,6 +7,7 @@ import { jobicyConnector } from "./sources/jobicy";
 import { joobleConnector } from "./sources/jooble";
 import { leverConnector } from "./sources/lever";
 import { remoteOkConnector } from "./sources/remoteok";
+import { smartRecruitersConnector } from "./sources/smartrecruiters";
 import { createSupabaseAdmin } from "./supabaseAdmin";
 import type { SourceConnector } from "./types";
 
@@ -14,6 +15,7 @@ const CONNECTORS: Record<string, SourceConnector> = {
   greenhouse: greenhouseConnector,
   lever: leverConnector,
   ashby: ashbyConnector,
+  smartrecruiters: smartRecruitersConnector,
   himalayas: himalayasConnector,
   jobicy: jobicyConnector,
   remoteok: remoteOkConnector,

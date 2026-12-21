@@ -1,5 +1,5 @@
 {
-  "_note": "Public ATS board tokens verified live against India-hiring companies (tech, fintech, e-commerce, ops, marketing, AI). Add more Indian non-tech/NGO/consumer companies anytime.",
+  "_note": "Public ATS board tokens verified live against India-hiring companies across tech, fintech, e-commerce, ops, sales, manufacturing, biotech/pharma, SaaS, and AI. Expand anytime with non-tech/NGO companies.",
   "greenhouse": [
     { "token": "groww", "companyName": "Groww", "industry": "Fintech" },
     { "token": "slice", "companyName": "slice", "industry": "Fintech" },
@@ -16,7 +16,19 @@
     { "token": "datadog", "companyName": "Datadog", "industry": "Cloud / Monitoring" },
     { "token": "cloudflare", "companyName": "Cloudflare", "industry": "Cloud / Security" },
     { "token": "mongodb", "companyName": "MongoDB", "industry": "Data / Cloud" },
-    { "token": "rubrik", "companyName": "Rubrik", "industry": "Cloud / Security" }
+    { "token": "rubrik", "companyName": "Rubrik", "industry": "Cloud / Security" },
+    { "token": "zscaler", "companyName": "Zscaler", "industry": "Cybersecurity" },
+    { "token": "druva", "companyName": "Druva", "industry": "Cloud / Security" },
+    { "token": "zenoti", "companyName": "Zenoti", "industry": "SaaS / Wellness" },
+    { "token": "highradius", "companyName": "HighRadius", "industry": "Fintech SaaS" },
+    { "token": "glance", "companyName": "Glance", "industry": "Media / Consumer" },
+    { "token": "contentstack", "companyName": "Contentstack", "industry": "SaaS / CMS" },
+    { "token": "celonis", "companyName": "Celonis", "industry": "Enterprise SaaS" },
+    { "token": "intercom", "companyName": "Intercom", "industry": "Customer Support SaaS" },
+    { "token": "asana", "companyName": "Asana", "industry": "Productivity SaaS" },
+    { "token": "duolingo", "companyName": "Duolingo", "industry": "EdTech / Consumer" },
+    { "token": "instacart", "companyName": "Instacart", "industry": "Consumer / Logistics" },
+    { "token": "reddit", "companyName": "Reddit", "industry": "Social / Media" }
   ],
   "lever": [
     { "token": "cred", "companyName": "CRED", "industry": "Fintech / Consumer" },
@@ -33,5 +45,11 @@
     { "token": "elevenlabs", "companyName": "ElevenLabs", "industry": "AI / Media" },
     { "token": "notion", "companyName": "Notion", "industry": "Productivity / SaaS" },
     { "token": "perplexity", "companyName": "Perplexity", "industry": "AI / Search" }
+  ],
+  "smartrecruiters": [
+    { "token": "Swiggy", "companyName": "Swiggy", "industry": "Consumer / FoodTech / Ops", "maxPages": 3 },
+    { "token": "BoschGroup", "companyName": "Bosch India", "industry": "Automotive / Manufacturing / Engineering", "maxPages": 3 },
+    { "token": "Eurofins", "companyName": "Eurofins India", "industry": "Biotech / Pharma / Science", "maxPages": 3 },
+    { "token": "WesternDigital", "companyName": "Western Digital", "industry": "Hardware / Storage", "maxPages": 1 }
   ]
 }
