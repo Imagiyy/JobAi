@@ -45,21 +45,23 @@ export function WorkspaceHeader() {
       }
     }
 
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      const u = session?.user
+        ? { id: session.user.id, email: session.user.email }
+        : null;
+      setUser(u);
+      setLoadingAuth(false);
+      if (u) loadProfile(u.id);
+      else setProfile(null);
+    });
+
     supabase.auth.getUser().then(({ data }) => {
       if (!mounted) return;
       const u = data.user ? { id: data.user.id, email: data.user.email } : null;
       setUser(u);
       setLoadingAuth(false);
       if (u) loadProfile(u.id);
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      const u = session?.user
-        ? { id: session.user.id, email: session.user.email }
-        : null;
-      setUser(u);
-      if (u) loadProfile(u.id);
-      else setProfile(null);
     });
 
     return () => {
@@ -98,28 +100,47 @@ export function WorkspaceHeader() {
     const supabase = getSupabaseBrowser();
     if (!supabase) return;
     setSavingConsent(true);
+    setAuthNotice(null);
+
     const nowIso = new Date().toISOString();
-    const { error } = await supabase.from("user_profiles").upsert(
-      {
-        user_id: user.id,
+    // Use UPDATE directly instead of UPSERT because `user_id` is intentionally
+    // excluded from authenticated UPDATE column grants (least-privilege security).
+    const { data: updated, error: updErr } = await supabase
+      .from("user_profiles")
+      .update({
         age_18_confirmed: true,
         consent_accepted_at: nowIso,
-      },
-      { onConflict: "user_id" }
-    );
+      })
+      .eq("user_id", user.id)
+      .select("user_id, display_name, age_18_confirmed, consent_accepted_at, role, plan_tier")
+      .maybeSingle();
+
+    let finalError = updErr;
+    let savedProfile = updated as UserProfile | null;
+
+    if (!updErr && !savedProfile) {
+      // Fallback only if profile row didn't exist yet (e.g., pre-trigger user).
+      const { data: inserted, error: insErr } = await supabase
+        .from("user_profiles")
+        .insert({
+          user_id: user.id,
+          age_18_confirmed: true,
+          consent_accepted_at: nowIso,
+        })
+        .select("user_id, display_name, age_18_confirmed, consent_accepted_at, role, plan_tier")
+        .single();
+      finalError = insErr;
+      savedProfile = inserted as UserProfile | null;
+    }
+
     setSavingConsent(false);
-    if (!error) {
-      setProfile((prev) => ({
-        user_id: user.id,
-        display_name: prev?.display_name ?? null,
-        age_18_confirmed: true,
-        consent_accepted_at: nowIso,
-        role: prev?.role ?? "user",
-        plan_tier: prev?.plan_tier ?? "free",
-      }));
-      window.location.reload();
+    if (!finalError && savedProfile) {
+      setProfile(savedProfile);
+      router.refresh();
     } else {
-      setAuthNotice("Could not save consent yet. Confirm migration 002 was run in Supabase.");
+      setAuthNotice(
+        `Could not save consent: ${finalError?.message ?? "unknown error"}`
+      );
     }
   }
 
@@ -247,6 +268,9 @@ export function WorkspaceHeader() {
             </div>
 
             <div className="mt-6 flex items-center justify-end gap-3">
+              {authNotice && (
+                <p className="mr-auto text-xs text-rose-700">{authNotice}</p>
+              )}
               <button
                 type="button"
                 onClick={handleSignOut}

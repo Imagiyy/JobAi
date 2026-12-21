@@ -132,9 +132,11 @@ export function ListingCard({
                 Prototype Sample
               </span>
             )}
-            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-100">
-              {TYPE_LABELS[listing.employment_type] ?? listing.employment_type}
-            </span>
+            {!(listing.is_gov_psu && listing.employment_type === "gov_psu") && (
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-100">
+                {TYPE_LABELS[listing.employment_type] ?? listing.employment_type}
+              </span>
+            )}
             {listing.work_mode === "remote" && (
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
                 Remote

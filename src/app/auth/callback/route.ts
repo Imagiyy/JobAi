@@ -17,7 +17,9 @@ export async function GET(request: NextRequest) {
     if (supabase) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
-        return NextResponse.redirect(`${origin}${nextPath}`);
+        const res = NextResponse.redirect(`${origin}${nextPath}`);
+        res.headers.set("Cache-Control", "no-store");
+        return res;
       }
     }
   }

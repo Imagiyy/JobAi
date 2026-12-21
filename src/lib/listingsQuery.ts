@@ -50,27 +50,39 @@ export async function getActiveListings(): Promise<{
     };
   }
 
-  const { data, error } = await supabase
-    .from("listings")
-    .select(PUBLIC_COLUMNS)
-    .eq("status", "active")
-    .eq("country_code", "IN")
-    .eq("scam_flag", false)
-    .order("is_gov_psu", { ascending: false })
-    .order("posted_at", { ascending: false, nullsFirst: false })
-    // Covers ~2,000+ active rows cleanly; switch to server-side pagination past ~2,500 rows.
-    .limit(2500);
+  // PostgREST caps each single request at 1,000 rows by default — page through cleanly (up to 5,000 rows).
+  const PAGE_SIZE = 1000;
+  const MAX_PAGES = 5;
+  const allRows: PublicListing[] = [];
 
-  if (error) {
-    return {
-      listings: [],
-      fetchedAtMs: Date.now(),
-      errorMessage: "Could not load opportunities right now. Please try again shortly.",
-    };
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+    const { data, error } = await supabase
+      .from("listings")
+      .select(PUBLIC_COLUMNS)
+      .eq("status", "active")
+      .eq("country_code", "IN")
+      .eq("scam_flag", false)
+      .order("is_gov_psu", { ascending: false })
+      .order("posted_at", { ascending: false, nullsFirst: false })
+      .range(from, to);
+
+    if (error) {
+      return {
+        listings: [],
+        fetchedAtMs: Date.now(),
+        errorMessage: "Could not load opportunities right now. Please try again shortly.",
+      };
+    }
+
+    const batch = (data ?? []) as unknown as PublicListing[];
+    allRows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
   }
 
   return {
-    listings: (data ?? []) as unknown as PublicListing[],
+    listings: allRows,
     fetchedAtMs: Date.now(),
     errorMessage: null,
   };
