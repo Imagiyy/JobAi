@@ -18,6 +18,8 @@ export interface PublicListing {
   work_mode: string;
   field: string | null;
   industry: string | null;
+  canonical_domain?: string | null;
+  branches?: string[];
   experience_level: string;
   education_level: string;
   passout_years?: number[];

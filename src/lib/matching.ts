@@ -1,4 +1,4 @@
-import { getCanonicalDomain } from "@/lib/fields";
+import { extractBranches, getCanonicalDomain } from "@/lib/fields";
 import type { PublicListing } from "@/types/listing";
 import type { UserPreferences } from "@/types/user";
 
@@ -15,7 +15,7 @@ const DIRECT_SOURCES = new Set([
 /**
  * Transparent 0–100 relevance scoring:
  * - Title / include-keyword match: up to +40
- * - State / field match: +20
+ * - State / field / branch match: +20
  * - Freshness (<48h +15, <7d +8)
  * - Clear pay listed: +10
  * - Direct ATS or official Gov/PSU source: +10
@@ -66,6 +66,20 @@ export function scoreListingForPreferences(
   ) {
     return null;
   }
+  const prefBranches = prefs.preferred_branches ?? [];
+  const listingBranches =
+    listing.branches && listing.branches.length > 0
+      ? listing.branches
+      : extractBranches(listing.title, listing.summary_plain, listing.field);
+  if (
+    prefBranches.length > 0 &&
+    listingBranches.length > 0 &&
+    !listingBranches.some((b) =>
+      prefBranches.some((pb) => pb.toLowerCase() === b.toLowerCase())
+    )
+  ) {
+    return null;
+  }
   if (
     prefs.preferred_states.length > 0 &&
     listing.work_mode !== "remote" &&
@@ -87,6 +101,7 @@ export function scoreListingForPreferences(
     listing.industry ?? "",
     listing.city ?? "",
     listing.state ?? "",
+    listingBranches.join(" "),
   ]
     .join(" ")
     .toLowerCase();
@@ -118,7 +133,7 @@ export function scoreListingForPreferences(
     score += 20;
   }
 
-  // State or field/domain match (+20).
+  // State, field/domain, or branch match (+20).
   const stateHit =
     prefs.preferred_states.length > 0 &&
     listing.state !== null &&
@@ -128,10 +143,13 @@ export function scoreListingForPreferences(
   const fieldHaystack = `${listing.field ?? ""} ${domain} ${listing.industry ?? ""}`.toLowerCase();
   const fieldHit =
     prefs.preferred_fields.length > 0 &&
-    prefs.preferred_fields.some((f) =>
-      fieldHaystack.includes(f.toLowerCase())
+    prefs.preferred_fields.some((f) => fieldHaystack.includes(f.toLowerCase()));
+  const branchHit =
+    prefBranches.length > 0 &&
+    listingBranches.some((b) =>
+      prefBranches.some((pb) => pb.toLowerCase() === b.toLowerCase())
     );
-  if (stateHit || fieldHit) score += 20;
+  if (stateHit || fieldHit || branchHit) score += 20;
 
   // Freshness (+15 / +8).
   if (listing.posted_at) {

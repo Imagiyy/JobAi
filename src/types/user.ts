@@ -27,6 +27,7 @@ export interface UserPreferences {
   include_keywords: string[];
   exclude_keywords: string[];
   preferred_fields: string[];
+  preferred_branches?: string[];
   preferred_types: string[];
   preferred_work_modes: string[];
   preferred_states: string[];
@@ -41,6 +42,7 @@ export const EMPTY_PREFERENCES: UserPreferences = {
   include_keywords: [],
   exclude_keywords: [],
   preferred_fields: [],
+  preferred_branches: [],
   preferred_types: [],
   preferred_work_modes: [],
   preferred_states: [],
