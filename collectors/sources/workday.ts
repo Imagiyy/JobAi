@@ -92,7 +92,7 @@ export const workdayConnector: SourceConnector = {
 
     for (let i = 0; i < seeds.length; i++) {
       const seed = seeds[i];
-      if (i > 0) await sleep(350);
+      if (i > 0) await sleep(1000);
 
       const listEndpoint = `https://${seed.host}/wday/cxs/${encodeURIComponent(seed.tenant)}/${encodeURIComponent(seed.site)}/jobs`;
       const baseCareerUrl = `https://${seed.host}/${seed.site}`;
@@ -107,9 +107,7 @@ export const workdayConnector: SourceConnector = {
         const qMaxPages = searchText === "India intern" ? 2 : pageLimit;
 
         for (let page = 0; page < qMaxPages; page++) {
-          if (page > 0 || searchText === "India") {
-            if (page > 0) await sleep(250);
-          }
+          if (page > 0) await sleep(600);
 
           try {
             const data = await fetchJsonWithTimeout<WorkdayListResponse>(
@@ -124,7 +122,7 @@ export const workdayConnector: SourceConnector = {
                 }),
               },
               15000,
-              1
+              2
             );
 
             const jobs = Array.isArray(data.jobPostings) ? data.jobPostings : [];
@@ -181,13 +179,13 @@ export const workdayConnector: SourceConnector = {
         ) {
           detailFetchesUsed++;
           try {
-            await sleep(200);
+            await sleep(400);
             const detailUrl = `https://${seed.host}/wday/cxs/${encodeURIComponent(seed.tenant)}/${encodeURIComponent(seed.site)}${extPath}`;
             const det = await fetchJsonWithTimeout<WorkdayDetailResponse>(
               detailUrl,
               {},
               10000,
-              1
+              2
             );
             const info = det.jobPostingInfo;
             if (info) {

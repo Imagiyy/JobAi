@@ -103,7 +103,8 @@ export const workableConnector: SourceConnector = {
             .slice(0, 500);
 
           const field = inferFieldFromTitle(title, summaryBits, job.department ?? null);
-          const externalId = `${seed.token}:${job.shortcode ?? applyUrl}`;
+          const idPart = job.shortcode?.trim() || applyUrl;
+          const externalId = `${seed.token}:${idPart}`.slice(0, 200);
           const { scamFlag, scamReason } = checkScamFlags(title, summaryBits, false);
 
           rawRecords.push({

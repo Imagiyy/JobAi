@@ -92,8 +92,14 @@ export async function syncConnectorResultToSupabase(
   let rawPrunedCount = 0;
 
   try {
-    // 2. Save unmodified raw payloads (auto-pruned after ~30 days).
-    for (const part of chunk(result.rawRecords, CHUNK_SIZE)) {
+    // 2. Save unmodified raw payloads (deduped by external_id so Postgres ON CONFLICT never hits the same row twice).
+    const seenRawIds = new Set<string>();
+    const uniqueRawRecords = result.rawRecords.filter((r) => {
+      if (seenRawIds.has(r.external_id)) return false;
+      seenRawIds.add(r.external_id);
+      return true;
+    });
+    for (const part of chunk(uniqueRawRecords, CHUNK_SIZE)) {
       const rawRows = part.map((r) => ({
         source_id: r.source_id,
         external_id: r.external_id,
