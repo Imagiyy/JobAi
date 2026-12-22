@@ -1,10 +1,19 @@
+import { getCanonicalDomain } from "@/lib/fields";
 import type { PublicListing } from "@/types/listing";
 import type { UserPreferences } from "@/types/user";
 
-const DIRECT_SOURCES = new Set(["greenhouse", "lever", "ashby", "manual_gov"]);
+const DIRECT_SOURCES = new Set([
+  "greenhouse",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+  "workable",
+  "workday",
+  "manual_gov",
+]);
 
 /**
- * Transparent 0–100 relevance scoring matching Stage 3 design:
+ * Transparent 0–100 relevance scoring:
  * - Title / include-keyword match: up to +40
  * - State / field match: +20
  * - Freshness (<48h +15, <7d +8)
@@ -60,16 +69,21 @@ export function scoreListingForPreferences(
   if (
     prefs.preferred_states.length > 0 &&
     listing.work_mode !== "remote" &&
-    (!listing.state || !prefs.preferred_states.includes(listing.state))
+    (!listing.state ||
+      !prefs.preferred_states.some(
+        (s) => s.toLowerCase() === listing.state!.toLowerCase()
+      ))
   ) {
     return null;
   }
 
+  const domain = getCanonicalDomain(listing);
   const haystack = [
     listing.title,
     listing.company_name,
     listing.summary_plain,
     listing.field ?? "",
+    domain,
     listing.industry ?? "",
     listing.city ?? "",
     listing.state ?? "",
@@ -104,16 +118,18 @@ export function scoreListingForPreferences(
     score += 20;
   }
 
-  // State or field match (+20).
+  // State or field/domain match (+20).
   const stateHit =
     prefs.preferred_states.length > 0 &&
     listing.state !== null &&
-    prefs.preferred_states.includes(listing.state);
+    prefs.preferred_states.some(
+      (s) => s.toLowerCase() === listing.state!.toLowerCase()
+    );
+  const fieldHaystack = `${listing.field ?? ""} ${domain} ${listing.industry ?? ""}`.toLowerCase();
   const fieldHit =
     prefs.preferred_fields.length > 0 &&
-    listing.field !== null &&
     prefs.preferred_fields.some((f) =>
-      listing.field!.toLowerCase().includes(f.toLowerCase())
+      fieldHaystack.includes(f.toLowerCase())
     );
   if (stateHit || fieldHit) score += 20;
 

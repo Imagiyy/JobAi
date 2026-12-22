@@ -88,6 +88,12 @@ export default function AdminPage() {
   const [summary, setSummary] = useState("");
   const [employmentType, setEmploymentType] = useState("gov_psu");
   const [workMode, setWorkMode] = useState("onsite");
+  const [experienceLevel, setExperienceLevel] = useState("fresher");
+  const [field, setField] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [payMin, setPayMin] = useState("");
+  const [payMax, setPayMax] = useState("");
+  const [payPeriod, setPayPeriod] = useState("monthly");
   const [city, setCity] = useState("");
   const [stateName, setStateName] = useState("");
   const [isGovPsu, setIsGovPsu] = useState(true);
@@ -199,18 +205,42 @@ export default function AdminPage() {
       .split(",")
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isInteger(n) && n >= 2018 && n <= 2031);
+    const parsedMin = payMin.trim() ? Number(payMin) : null;
+    const parsedMax = payMax.trim() ? Number(payMax) : null;
+    if (
+      parsedMin !== null &&
+      parsedMax !== null &&
+      Number.isFinite(parsedMin) &&
+      Number.isFinite(parsedMax) &&
+      parsedMax < parsedMin
+    ) {
+      setSubmitting(false);
+      setMsg("Pay Max cannot be lower than Pay Min.");
+      return;
+    }
 
     const { error } = await supabase.from("listings").insert({
       source_id: "manual_gov",
       external_id: externalId,
       title: title.trim(),
       company_name: company.trim(),
-      summary_plain: summary.trim().slice(0, 500),
+      summary_plain: summary
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 500),
       apply_url: applyUrl.trim(),
       attribution_name: isGovPsu ? "Official Portal (Curated)" : "Curated Submission",
       attribution_url: applyUrl.trim(),
       employment_type: employmentType,
       work_mode: workMode,
+      experience_level: experienceLevel,
+      field: field.trim() || null,
+      industry: industry.trim() || (isGovPsu ? "Government / PSU" : null),
+      pay_min: Number.isFinite(parsedMin) ? parsedMin : null,
+      pay_max: Number.isFinite(parsedMax) ? parsedMax : null,
+      pay_period:
+        parsedMin !== null || parsedMax !== null ? payPeriod : null,
       city: city.trim() || null,
       state: stateName.trim() || null,
       country_code: "IN",
@@ -236,6 +266,10 @@ export default function AdminPage() {
     setCompany("");
     setApplyUrl("");
     setSummary("");
+    setField("");
+    setIndustry("");
+    setPayMin("");
+    setPayMax("");
     setCity("");
     setStateName("");
     setDeadline("");
@@ -244,6 +278,7 @@ export default function AdminPage() {
     setOfficialFee("");
     setAgeLimit("");
     setAdNumber("");
+    setIsUnpaid(false);
     setMsg("Published curated listing! It will appear on Browse within ~1 min.");
   }
 
@@ -256,28 +291,41 @@ export default function AdminPage() {
     if (!supabase) return;
 
     if (action === "hide") {
-      await supabase
+      const lRes = await supabase
         .from("listings")
         .update({ status: "hidden", scam_flag: true })
         .eq("id", listingId);
-      await supabase
+      const rRes = await supabase
         .from("listing_reports")
         .update({ status: "resolved" })
         .eq("id", reportId);
+      setMsg(
+        lRes.error || rRes.error
+          ? `Action failed: ${lRes.error?.message ?? rRes.error?.message}`
+          : "Listing hidden and report resolved."
+      );
     } else if (action === "restore") {
-      await supabase
+      const lRes = await supabase
         .from("listings")
         .update({ status: "active", scam_flag: false, scam_reason: null })
         .eq("id", listingId);
-      await supabase
+      const rRes = await supabase
         .from("listing_reports")
         .update({ status: "dismissed" })
         .eq("id", reportId);
+      setMsg(
+        lRes.error || rRes.error
+          ? `Restore failed: ${lRes.error?.message ?? rRes.error?.message}`
+          : "Listing restored and report dismissed."
+      );
     } else {
-      await supabase
+      const rRes = await supabase
         .from("listing_reports")
         .update({ status: "dismissed" })
         .eq("id", reportId);
+      setMsg(
+        rRes.error ? `Dismiss failed: ${rRes.error.message}` : "Report dismissed."
+      );
     }
     await refreshAdminData();
   }
@@ -357,7 +405,7 @@ export default function AdminPage() {
       return;
     }
 
-    await supabase
+    const { error: tktUpdErr } = await supabase
       .from("opportunity_submissions")
       .update({
         status: "approved",
@@ -367,17 +415,26 @@ export default function AdminPage() {
       })
       .eq("id", ticket.id);
 
-    setMsg("Ticket approved and published live!");
+    setMsg(
+      tktUpdErr
+        ? `Published listing, but failed updating ticket status: ${tktUpdErr.message}`
+        : "Ticket approved and published live!"
+    );
     await refreshAdminData();
   }
 
   async function toggleSource(sourceId: string, enabled: boolean) {
     const supabase = getSupabaseBrowser();
     if (!supabase) return;
-    await supabase
+    const { error } = await supabase
       .from("sources")
       .update({ is_enabled: enabled })
       .eq("id", sourceId);
+    setMsg(
+      error
+        ? `Could not update source: ${error.message}`
+        : `Source "${sourceId}" ${enabled ? "enabled" : "disabled"}.`
+    );
     await refreshAdminData();
   }
 
@@ -642,6 +699,81 @@ export default function AdminPage() {
                   </label>
                 </div>
 
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="text-xs font-medium text-slate-700">
+                    Experience
+                    <select
+                      value={experienceLevel}
+                      onChange={(e) => setExperienceLevel(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
+                    >
+                      <option value="student">Student / Intern</option>
+                      <option value="fresher">Fresher (0–1 yr)</option>
+                      <option value="junior">Junior (1–3 yrs)</option>
+                      <option value="mid">Mid (3–5 yrs)</option>
+                      <option value="senior">Senior (5+ yrs)</option>
+                      <option value="any">Any</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Field / Domain
+                    <input
+                      value={field}
+                      onChange={(e) => setField(e.target.value)}
+                      placeholder="e.g. Embedded & Firmware"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Industry
+                    <input
+                      value={industry}
+                      onChange={(e) => setIndustry(e.target.value)}
+                      placeholder="e.g. Semiconductor / PSU"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="text-xs font-medium text-slate-700">
+                    Pay Min (₹)
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={isUnpaid}
+                      value={payMin}
+                      onChange={(e) => setPayMin(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Pay Max (₹)
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={isUnpaid}
+                      value={payMax}
+                      onChange={(e) => setPayMax(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Period
+                    <select
+                      disabled={isUnpaid}
+                      value={payPeriod}
+                      onChange={(e) => setPayPeriod(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm disabled:bg-slate-100"
+                    >
+                      <option value="monthly">/ month</option>
+                      <option value="annual">/ year</option>
+                      <option value="hourly">/ hour</option>
+                      <option value="project">per project</option>
+                    </select>
+                  </label>
+                </div>
+
                 <div className="flex flex-wrap gap-5 pt-1">
                   <label className="flex items-center gap-2 text-sm text-slate-700">
                     <input
@@ -824,22 +956,36 @@ export default function AdminPage() {
                         <th className="py-2 pr-3">Status</th>
                         <th className="py-2 pr-3">Fetched</th>
                         <th className="py-2 pr-3">Ins / Upd / Exp</th>
-                        <th className="py-2">Started</th>
+                        <th className="py-2 pr-3">Started</th>
+                        <th className="py-2">Notes / Warnings</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {runs.map((r) => (
                         <tr key={r.id}>
                           <td className="py-2 pr-3 font-medium">{r.source_id}</td>
-                          <td className="py-2 pr-3">{r.status}</td>
+                          <td
+                            className={`py-2 pr-3 font-medium ${
+                              r.status === "error"
+                                ? "text-rose-700"
+                                : r.status === "ok"
+                                  ? "text-emerald-700"
+                                  : "text-amber-700"
+                            }`}
+                          >
+                            {r.status}
+                          </td>
                           <td className="py-2 pr-3">{r.fetched_count}</td>
                           <td className="py-2 pr-3">
                             {r.inserted_count} / {r.updated_count} / {r.expired_count}
                           </td>
-                          <td className="py-2 text-slate-500">
+                          <td className="py-2 pr-3 text-slate-500">
                             {new Date(r.started_at).toLocaleString("en-IN", {
                               timeZone: "Asia/Kolkata",
                             })}
+                          </td>
+                          <td className="max-w-xs truncate py-2 text-slate-500" title={r.error_message ?? ""}>
+                            {r.error_message || "—"}
                           </td>
                         </tr>
                       ))}

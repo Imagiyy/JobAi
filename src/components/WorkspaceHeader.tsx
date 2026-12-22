@@ -16,6 +16,7 @@ export function WorkspaceHeader() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [consentChecked18, setConsentChecked18] = useState(false);
   const [consentCheckedPrivacy, setConsentCheckedPrivacy] = useState(false);
@@ -34,7 +35,11 @@ export function WorkspaceHeader() {
       };
     }
 
+    let lastLoadedUid: string | null = null;
+
     async function loadProfile(userId: string) {
+      if (lastLoadedUid === userId) return;
+      lastLoadedUid = userId;
       const { data } = await supabase!
         .from("user_profiles")
         .select("user_id, display_name, age_18_confirmed, consent_accepted_at, role, plan_tier")
@@ -42,6 +47,7 @@ export function WorkspaceHeader() {
         .maybeSingle();
       if (mounted) {
         setProfile((data as UserProfile | null) ?? null);
+        setProfileLoaded(true);
       }
     }
 
@@ -52,8 +58,13 @@ export function WorkspaceHeader() {
         : null;
       setUser(u);
       setLoadingAuth(false);
-      if (u) loadProfile(u.id);
-      else setProfile(null);
+      if (u) {
+        loadProfile(u.id);
+      } else {
+        lastLoadedUid = null;
+        setProfile(null);
+        setProfileLoaded(false);
+      }
     });
 
     supabase.auth.getUser().then(({ data }) => {
@@ -146,8 +157,8 @@ export function WorkspaceHeader() {
 
   const needsConsent =
     Boolean(user) &&
-    profile !== null &&
-    (!profile.age_18_confirmed || !profile.consent_accepted_at);
+    profileLoaded &&
+    (profile === null || !profile.age_18_confirmed || !profile.consent_accepted_at);
 
   const navLink = (href: string, label: string) => (
     <Link

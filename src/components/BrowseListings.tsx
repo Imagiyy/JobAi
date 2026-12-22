@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ListingCard } from "@/components/ListingCard";
+import { CANONICAL_DOMAINS, getCanonicalDomain } from "@/lib/fields";
 import { scoreListingForPreferences } from "@/lib/matching";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import type { PublicListing } from "@/types/listing";
@@ -42,6 +43,15 @@ const FRESHNESS_OPTIONS = [
   { value: "30", label: "Last 30 days" },
 ];
 
+const EXPERIENCE_OPTIONS = [
+  { value: "all", label: "All experience" },
+  { value: "student", label: "Student / Intern" },
+  { value: "fresher", label: "Fresher (0–1 yr)" },
+  { value: "junior", label: "Junior (1–3 yrs)" },
+  { value: "mid", label: "Mid (3–5 yrs)" },
+  { value: "senior", label: "Senior (5+ yrs)" },
+];
+
 const PASSOUT_YEAR_OPTIONS = ["2024", "2025", "2026", "2027", "2028", "2029"];
 
 export function BrowseListings({
@@ -57,6 +67,8 @@ export function BrowseListings({
   const [query, setQuery] = useState("");
   const [exclude, setExclude] = useState("");
   const [employmentType, setEmploymentType] = useState("all");
+  const [domainFilter, setDomainFilter] = useState("all");
+  const [experienceFilter, setExperienceFilter] = useState("all");
   const [workMode, setWorkMode] = useState("all");
   const [stateFilter, setStateFilter] = useState("all");
   const [freshnessDays, setFreshnessDays] = useState("all");
@@ -70,6 +82,8 @@ export function BrowseListings({
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [actionsMap, setActionsMap] = useState<Record<string, UserListingAction>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [urlBanner, setUrlBanner] = useState<{ tone: "amber" | "emerald"; text: string } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [reportTarget, setReportTarget] = useState<PublicListing | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>("scam_fee");
@@ -77,11 +91,48 @@ export function BrowseListings({
   const [submittingReport, setSubmittingReport] = useState(false);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("authError") === "1") {
+      Promise.resolve().then(() =>
+        setUrlBanner({
+          tone: "amber",
+          text: "Google sign-in did not complete. Please try again.",
+        })
+      );
+    } else if (params.get("deleted") === "1") {
+      Promise.resolve().then(() =>
+        setUrlBanner({
+          tone: "emerald",
+          text: "Your account and saved data have been permanently deleted.",
+        })
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!reportTarget) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setReportTarget(null);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [reportTarget]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     const supabase = getSupabaseBrowser();
     if (!supabase) return;
     let mounted = true;
+    let lastLoadedUid: string | null = null;
 
     async function loadUserState(uid: string) {
+      if (lastLoadedUid === uid) return;
+      lastLoadedUid = uid;
       let prefRes = await supabase!
         .from("user_preferences")
         .select(
@@ -130,6 +181,7 @@ export function BrowseListings({
       setUserId(uid);
       if (uid) loadUserState(uid);
       else {
+        lastLoadedUid = null;
         setPrefs(null);
         setActionsMap({});
         setTab("all");
@@ -143,8 +195,9 @@ export function BrowseListings({
   }, []);
 
   function flash(msg: string) {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3500);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3500);
   }
 
   function requireSignIn(actionName: string): boolean {
@@ -240,6 +293,32 @@ export function BrowseListings({
     setReportDetails("");
   }
 
+  const indexedListings = useMemo(
+    () =>
+      initialListings.map((listing) => ({
+        listing,
+        domain: getCanonicalDomain(listing),
+      })),
+    [initialListings]
+  );
+
+  const domainCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of indexedListings) {
+      counts.set(item.domain, (counts.get(item.domain) ?? 0) + 1);
+    }
+    return CANONICAL_DOMAINS.filter((d) => (counts.get(d) ?? 0) > 0).map((d) => ({
+      value: d,
+      count: counts.get(d) ?? 0,
+    }));
+  }, [indexedListings]);
+
+  const companyCount = useMemo(() => {
+    const s = new Set<string>();
+    for (const l of initialListings) s.add(l.company_name);
+    return s.size;
+  }, [initialListings]);
+
   const states = useMemo(() => {
     const set = new Set<string>();
     for (const l of initialListings) {
@@ -271,10 +350,17 @@ export function BrowseListings({
         ? null
         : Number(freshnessDays) * 24 * 60 * 60 * 1000;
 
-    return initialListings
-      .filter((l) => {
+    return indexedListings
+      .filter(({ listing: l, domain }) => {
         if (actionsMap[l.id]?.is_hidden) return false;
         if (employmentType !== "all" && l.employment_type !== employmentType) {
+          return false;
+        }
+        if (domainFilter !== "all" && domain !== domainFilter) return false;
+        if (
+          experienceFilter !== "all" &&
+          l.experience_level !== experienceFilter
+        ) {
           return false;
         }
         if (workMode !== "all" && l.work_mode !== workMode) return false;
@@ -313,6 +399,7 @@ export function BrowseListings({
           l.city ?? "",
           l.state ?? "",
           l.field ?? "",
+          domain,
           l.industry ?? "",
         ]
           .join(" ")
@@ -322,16 +409,19 @@ export function BrowseListings({
         if (excludeWords.some((word) => haystack.includes(word))) return false;
         return true;
       })
-      .map((listing) => ({ listing, score: null }));
+      .map(({ listing }) => ({ listing, score: null }));
   }, [
     tab,
     prefs,
     actionsMap,
     initialListings,
+    indexedListings,
     fetchedAtMs,
     query,
     exclude,
     employmentType,
+    domainFilter,
+    experienceFilter,
     workMode,
     stateFilter,
     freshnessDays,
@@ -352,6 +442,8 @@ export function BrowseListings({
     setQuery("");
     setExclude("");
     setEmploymentType("all");
+    setDomainFilter("all");
+    setExperienceFilter("all");
     setWorkMode("all");
     setStateFilter("all");
     setFreshnessDays("all");
@@ -366,6 +458,8 @@ export function BrowseListings({
     query ||
     exclude ||
     employmentType !== "all" ||
+    domainFilter !== "all" ||
+    experienceFilter !== "all" ||
     workMode !== "all" ||
     stateFilter !== "all" ||
     freshnessDays !== "all" ||
@@ -384,6 +478,26 @@ export function BrowseListings({
         </div>
       )}
 
+      {urlBanner && (
+        <div
+          role="status"
+          className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            urlBanner.tone === "emerald"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-amber-200 bg-amber-50 text-amber-900"
+          }`}
+        >
+          <span>{urlBanner.text}</span>
+          <button
+            type="button"
+            onClick={() => setUrlBanner(null)}
+            className="text-xs font-medium underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {errorMessage && (
         <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {errorMessage}
@@ -391,37 +505,42 @@ export function BrowseListings({
       )}
 
       {/* Browse vs My Matches tab bar */}
-      <div className="mb-4 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setTab("all");
-            setPage(1);
-          }}
-          className={`min-h-[38px] rounded-lg px-4 py-1.5 text-sm font-medium transition ${
-            tab === "all"
-              ? "bg-slate-900 text-white"
-              : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
-          }`}
-        >
-          All Opportunities ({initialListings.length})
-        </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setTab("all");
+              setPage(1);
+            }}
+            className={`min-h-[38px] rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+              tab === "all"
+                ? "bg-slate-900 text-white"
+                : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            All Opportunities ({initialListings.length})
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (!requireSignIn("view personalized My Matches")) return;
-            setTab("matches");
-            setPage(1);
-          }}
-          className={`min-h-[38px] rounded-lg px-4 py-1.5 text-sm font-medium transition ${
-            tab === "matches"
-              ? "bg-indigo-600 text-white"
-              : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
-          }`}
-        >
-          My Matches
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!requireSignIn("view personalized My Matches")) return;
+              setTab("matches");
+              setPage(1);
+            }}
+            className={`min-h-[38px] rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+              tab === "matches"
+                ? "bg-indigo-600 text-white"
+                : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            My Matches
+          </button>
+        </div>
+        <p className="text-xs text-slate-500">
+          {companyCount} employers hiring across India
+        </p>
       </div>
 
       {/* Filters panel (Browse tab) */}
@@ -469,6 +588,55 @@ export function BrowseListings({
                 placeholder="e.g. telecalling, commission, senior"
                 className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="domain-select"
+                className="mb-1 block text-xs font-medium text-slate-600"
+              >
+                Field / Domain
+              </label>
+              <select
+                id="domain-select"
+                value={domainFilter}
+                onChange={(e) => {
+                  setDomainFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              >
+                <option value="all">All fields</option>
+                {domainCounts.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.value} ({d.count})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="exp-select"
+                className="mb-1 block text-xs font-medium text-slate-600"
+              >
+                Experience level
+              </label>
+              <select
+                id="exp-select"
+                value={experienceFilter}
+                onChange={(e) => {
+                  setExperienceFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              >
+                {EXPERIENCE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -705,7 +873,11 @@ export function BrowseListings({
               onToggleBookmark={handleToggleBookmark}
               onToggleHide={handleToggleHide}
               onStatusChange={handleStatusChange}
-              onReport={(l) => setReportTarget(l)}
+              onReport={(l) => {
+                setReportReason("scam_fee");
+                setReportDetails("");
+                setReportTarget(l);
+              }}
             />
           ))
         )}
@@ -754,6 +926,9 @@ export function BrowseListings({
           role="dialog"
           aria-modal="true"
           aria-labelledby="report-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReportTarget(null);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
         >
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">

@@ -1,3 +1,4 @@
+import { getCanonicalDomain } from "@/lib/fields";
 import { isSafeHttpUrl } from "@/lib/supabasePublic";
 import type { PublicListing } from "@/types/listing";
 import type { TrackerStatus, UserListingAction } from "@/types/user";
@@ -88,10 +89,11 @@ export function ListingCard({
   onReport?: (listing: PublicListing) => void;
   isExpired?: boolean;
 }) {
-  const safeApplyUrl = isSafeHttpUrl(listing.apply_url) ? listing.apply_url : "#";
+  const safeApplyUrl = isSafeHttpUrl(listing.apply_url) ? listing.apply_url : null;
   const safeAttributionUrl = isSafeHttpUrl(listing.attribution_url)
     ? listing.attribution_url
     : null;
+  const domainLabel = getCanonicalDomain(listing);
   const locationParts = [listing.city, listing.state].filter(Boolean);
   const locationText =
     locationParts.length > 0
@@ -135,6 +137,11 @@ export function ListingCard({
             {!(listing.is_gov_psu && listing.employment_type === "gov_psu") && (
               <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-100">
                 {TYPE_LABELS[listing.employment_type] ?? listing.employment_type}
+              </span>
+            )}
+            {domainLabel !== "Other" && !listing.is_gov_psu && (
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">
+                {domainLabel}
               </span>
             )}
             {listing.work_mode === "remote" && (
@@ -245,6 +252,7 @@ export function ListingCard({
           {onToggleBookmark && (
             <button
               type="button"
+              aria-pressed={bookmarked}
               onClick={() => onToggleBookmark(listing.id)}
               className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                 bookmarked
@@ -296,14 +304,20 @@ export function ListingCard({
             </button>
           )}
 
-          <a
-            href={safeApplyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[36px] items-center justify-center rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 sm:text-sm"
-          >
-            Apply ↗
-          </a>
+          {safeApplyUrl ? (
+            <a
+              href={safeApplyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[36px] items-center justify-center rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 sm:text-sm"
+            >
+              Apply ↗
+            </a>
+          ) : (
+            <span className="inline-flex min-h-[36px] items-center justify-center rounded-lg bg-slate-100 px-3.5 py-1.5 text-xs font-medium text-slate-500">
+              Link unavailable
+            </span>
+          )}
         </div>
       </div>
     </article>

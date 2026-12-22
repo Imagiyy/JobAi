@@ -83,11 +83,27 @@ export default function SubmitOpportunityPage() {
       return;
     }
 
+    const parsedMin = payMin.trim() ? Number(payMin) : null;
+    const parsedMax = payMax.trim() ? Number(payMax) : null;
+    if (
+      parsedMin !== null &&
+      parsedMax !== null &&
+      Number.isFinite(parsedMin) &&
+      Number.isFinite(parsedMax) &&
+      parsedMax < parsedMin
+    ) {
+      setFeedback("Pay Max cannot be lower than Pay Min.");
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
 
-    const parsedMin = payMin.trim() ? Number(payMin) : null;
-    const parsedMax = payMax.trim() ? Number(payMax) : null;
+    const cleanSummary = summary
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 500);
     const passoutYears = passoutYearsText
       .split(",")
       .map((s) => Number(s.trim()))
@@ -104,7 +120,7 @@ export default function SubmitOpportunityPage() {
       title: title.trim(),
       company_name: company.trim(),
       apply_url: applyUrl.trim(),
-      summary_plain: summary.trim().slice(0, 500),
+      summary_plain: cleanSummary,
       employment_type: employmentType,
       work_mode: workMode,
       experience_level: experienceLevel,

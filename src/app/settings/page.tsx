@@ -222,7 +222,7 @@ export default function SettingsPage() {
                     type="text"
                     value={fieldsText}
                     onChange={(e) => setFieldsText(e.target.value)}
-                    placeholder="e.g. Engineering, Marketing, Finance"
+                    placeholder="e.g. Embedded & Firmware, Semiconductor & VLSI, Software & CS, Finance"
                     className="mt-1.5 min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>

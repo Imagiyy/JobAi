@@ -53,9 +53,9 @@ export async function getActiveListings(): Promise<{
     };
   }
 
-  // PostgREST caps each single request at 1,000 rows by default — page through cleanly (up to 5,000 rows).
+  // PostgREST caps each single request at 1,000 rows — page cleanly up to 10,000 rows.
   const PAGE_SIZE = 1000;
-  const MAX_PAGES = 5;
+  const MAX_PAGES = 10;
   let includePassout = true;
   const allRows: PublicListing[] = [];
 
@@ -70,6 +70,7 @@ export async function getActiveListings(): Promise<{
       .eq("scam_flag", false)
       .order("is_gov_psu", { ascending: false })
       .order("posted_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: true })
       .range(from, to);
 
     // Zero-downtime fallback if migration 004_passout_year.sql hasn't been run yet.
@@ -83,6 +84,7 @@ export async function getActiveListings(): Promise<{
         .eq("scam_flag", false)
         .order("is_gov_psu", { ascending: false })
         .order("posted_at", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
         .range(from, to);
     }
 

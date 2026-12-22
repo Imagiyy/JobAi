@@ -48,7 +48,7 @@ export default function TrackerPage() {
       const { data } = await supabase
         .from("user_listing_actions")
         .select(
-          "listing_id, is_bookmarked, is_hidden, tracker_status, applied_at, note, listings (id, source_id, title, company_name, summary_plain, apply_url, attribution_name, attribution_url, employment_type, work_mode, field, industry, experience_level, education_level, city, state, country_code, currency, pay_min, pay_max, pay_period, is_unpaid, is_gov_psu, gov_meta, deadline, posted_at, status)"
+          "listing_id, is_bookmarked, is_hidden, tracker_status, applied_at, note, listings (id, source_id, title, company_name, summary_plain, apply_url, attribution_name, attribution_url, employment_type, work_mode, field, industry, experience_level, education_level, passout_years, city, state, country_code, currency, pay_min, pay_max, pay_period, is_unpaid, is_gov_psu, gov_meta, deadline, posted_at, status)"
         )
         .eq("user_id", uid)
         .or("is_bookmarked.eq.true,tracker_status.neq.none")
@@ -296,9 +296,20 @@ export default function TrackerPage() {
                             onBlur={(e) =>
                               saveRow(row.listing_id, { note: e.target.value })
                             }
-                            placeholder="Write a note — saves automatically when you click away"
+                            placeholder="Write a note (auto-saves on blur or click Save note)"
                             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                           />
+                          <div className="mt-1.5 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                saveRow(row.listing_id, { note: row.note })
+                              }
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              Save note
+                            </button>
+                          </div>
                         </label>
                       </div>
                     </article>
