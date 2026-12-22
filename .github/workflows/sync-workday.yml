@@ -1,0 +1,37 @@
+name: Sync Workday Career Sites
+
+on:
+  schedule:
+    # Once daily at 04:00 UTC (09:30 IST) to stay polite to Workday rate limits and save Actions minutes.
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-workday
+  cancel-in-progress: false
+
+jobs:
+  collect-workday:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Workday collector and sync to Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx collectors/run.ts --source=workday

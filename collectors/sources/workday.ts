@@ -63,7 +63,7 @@ interface WorkdayDetailResponse {
 }
 
 const STUDENT_PRIORITY_RE =
-  /\b(intern|internship|co-?op|apprentice|graduate\s+engineer|new\s+(college\s+)?grad|university\s+grad|fresher|trainee|early\s+career|student)\b/i;
+  /\b(intern|internship|co-?op|apprentice|graduate(\s+engineer|\s+trainee)?|new\s+(college\s+)?grad|university\s+grad|entry[\s-]?level|fresher|trainee|early\s+career|campus|student|junior|0[\s-]*[-–to]+[\s-]*[12]\s*(?:yrs?|years?))\b/i;
 
 function loadWorkdaySeeds(): WorkdaySeed[] {
   const seedPath = path.resolve(process.cwd(), "collectors/seeds/companies.json");
@@ -147,7 +147,7 @@ export const workdayConnector: SourceConnector = {
       }
 
       let detailFetchesUsed = 0;
-      const MAX_DETAIL_PER_COMPANY = 12;
+      const MAX_DETAIL_PER_COMPANY = 15;
 
       for (const job of collectedForCompany) {
         const title = (job.title ?? "").trim();

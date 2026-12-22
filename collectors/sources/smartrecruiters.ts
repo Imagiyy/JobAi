@@ -11,7 +11,9 @@ import {
   inferIsUnpaid,
   isLikelyTestPosting,
   parseIndianLocation,
+  parseSalaryText,
   sleep,
+  stripHtmlToPlainText,
 } from "../normalize";
 import type {
   ConnectorResult,
@@ -54,6 +56,24 @@ interface SrResponse {
   content?: SrPosting[];
 }
 
+interface SrDetailResponse {
+  jobAd?: {
+    sections?: {
+      jobDescription?: { text?: string };
+      qualifications?: { text?: string };
+    };
+  };
+  compensation?: {
+    min?: number | null;
+    max?: number | null;
+    currency?: string | null;
+    period?: string | null;
+  };
+}
+
+const SR_STUDENT_RE =
+  /\b(intern|internship|co-?op|apprentice|trainee|graduate|fresher|entry[\s-]?level|campus|student)\b/i;
+
 function mapSrExperience(levelId?: string, title = ""): ExperienceLevel {
   const id = (levelId ?? "").toLowerCase();
   if (id === "internship" || id === "student") return "student";
@@ -88,6 +108,8 @@ export const smartRecruitersConnector: SourceConnector = {
 
       const pageLimit = Math.min(seed.maxPages ?? 4, 10);
       const pageSize = 100;
+      let detailFetchesUsed = 0;
+      const MAX_DETAIL_PER_COMPANY = 15;
 
       for (let page = 0; page < pageLimit; page++) {
         if (page > 0) await sleep(500);
@@ -135,10 +157,11 @@ export const smartRecruitersConnector: SourceConnector = {
             const industry = seed.industry ?? job.industry?.label ?? null;
             const rawType = job.typeOfEmployment?.label ?? null;
 
+            const expLevel = mapSrExperience(job.experienceLevel?.id, title);
             const cleanLocLabel =
               job.location?.fullLocation?.replace(/,\s*,\s*/g, ", ").trim() ||
               [city, state, "India"].filter(Boolean).join(", ");
-            const summaryBits = [
+            let summaryBits = [
               `${seed.companyName} hiring ${title}`,
               cleanLocLabel ? `in ${cleanLocLabel}` : "in India",
               rawField ? `(${rawField})` : "",
@@ -149,6 +172,60 @@ export const smartRecruitersConnector: SourceConnector = {
               .filter(Boolean)
               .join(" ")
               .slice(0, 500);
+            let fullPlain = summaryBits;
+            let payMin: number | null = null;
+            let payMax: number | null = null;
+            let payPeriod: NormalizedListing["pay_period"] = null;
+            let currency = "INR";
+
+            // Selectively fetch job details for intern/fresher/entry-level roles to enrich summaries, batch years & pay.
+            if (
+              detailFetchesUsed < MAX_DETAIL_PER_COMPANY &&
+              (SR_STUDENT_RE.test(title) ||
+                expLevel === "student" ||
+                expLevel === "fresher")
+            ) {
+              detailFetchesUsed++;
+              try {
+                await sleep(250);
+                const detUrl = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(seed.token)}/postings/${encodeURIComponent(job.id)}`;
+                const det = await fetchJsonWithTimeout<SrDetailResponse>(
+                  detUrl,
+                  {},
+                  10000,
+                  1
+                );
+                const combinedHtml = [
+                  det.jobAd?.sections?.jobDescription?.text ?? "",
+                  det.jobAd?.sections?.qualifications?.text ?? "",
+                ].join(" ");
+                if (combinedHtml.trim()) {
+                  fullPlain = stripHtmlToPlainText(combinedHtml, 4000);
+                  summaryBits = stripHtmlToPlainText(combinedHtml, 500);
+                }
+                if (det.compensation?.min || det.compensation?.max) {
+                  payMin = det.compensation.min ?? null;
+                  payMax = det.compensation.max ?? null;
+                  currency = det.compensation.currency?.trim() || "INR";
+                  const p = (det.compensation.period ?? "").toLowerCase();
+                  payPeriod = p.includes("month")
+                    ? "monthly"
+                    : p.includes("hour")
+                      ? "hourly"
+                      : "annual";
+                } else {
+                  const inferredPay = parseSalaryText(fullPlain.match(/(?:stipend|salary|ctc)[^.]{0,60}/i)?.[0]);
+                  if (inferredPay.pay_min !== null) {
+                    payMin = inferredPay.pay_min;
+                    payMax = inferredPay.pay_max;
+                    payPeriod = inferredPay.pay_period;
+                    currency = inferredPay.currency;
+                  }
+                }
+              } catch {
+                // Keep list-level metadata on transient detail fetch error.
+              }
+            }
 
             const roleField = inferFieldFromTitle(title, summaryBits, rawField);
             const externalId = `${seed.token}:${job.id}`;
@@ -157,7 +234,7 @@ export const smartRecruitersConnector: SourceConnector = {
             rawRecords.push({
               source_id: "smartrecruiters",
               external_id: externalId,
-              payload: { company: seed.companyName, job },
+              payload: { company: seed.companyName, id: job.id, name: title, location: job.location, department: job.department, experienceLevel: job.experienceLevel, releasedDate: job.releasedDate },
             });
 
             listings.push({
@@ -173,17 +250,17 @@ export const smartRecruitersConnector: SourceConnector = {
               work_mode: workMode,
               field: roleField,
               industry,
-              experience_level: mapSrExperience(job.experienceLevel?.id, title),
+              experience_level: expLevel,
               education_level: "any",
-              passout_years: extractPassoutYears(title, summaryBits),
+              passout_years: extractPassoutYears(title, fullPlain),
               city,
               state,
               country_code: "IN",
-              currency: "INR",
-              pay_min: null,
-              pay_max: null,
-              pay_period: null,
-              is_unpaid: inferIsUnpaid(summaryBits),
+              currency,
+              pay_min: payMin,
+              pay_max: payMax,
+              pay_period: payPeriod,
+              is_unpaid: inferIsUnpaid(`${title} ${summaryBits}`),
               is_gov_psu: false,
               gov_meta: null,
               deadline: null,

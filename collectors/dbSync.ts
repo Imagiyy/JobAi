@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { extractBranches, getCanonicalDomain } from "../src/lib/fields";
 import type { ConnectorResult, NormalizedListing } from "./types";
 
 const CHUNK_SIZE = 100;
@@ -170,17 +171,40 @@ export async function syncConnectorResultToSupabase(
       }
     }
 
-    // 6. Upsert cleaned listings (resets missing_runs_count and refreshes last_seen_at).
+    // 6. Upsert cleaned listings (with zero-downtime fallback before migration 006 is applied).
+    let includeV6Cols = true;
     for (const part of chunk(toUpsert, CHUNK_SIZE)) {
-      const rows = part.map((l) => ({
-        ...l,
-        last_seen_at: nowIso,
-        missing_runs_count: 0,
-        status: "active",
-      }));
-      const { error } = await supabase
+      const buildRows = (withV6: boolean) =>
+        part.map((l) => ({
+          ...l,
+          ...(withV6
+            ? {
+                canonical_domain: getCanonicalDomain(l),
+                branches: extractBranches(l.title, l.summary_plain, l.field),
+              }
+            : {}),
+          last_seen_at: nowIso,
+          missing_runs_count: 0,
+          status: "active",
+        }));
+
+      let { error } = await supabase
         .from("listings")
-        .upsert(rows, { onConflict: "source_id,external_id" });
+        .upsert(buildRows(includeV6Cols), { onConflict: "source_id,external_id" });
+
+      if (
+        error &&
+        includeV6Cols &&
+        (error.code === "PGRST204" || error.code === "42703") &&
+        /canonical_domain|branches/i.test(error.message)
+      ) {
+        includeV6Cols = false;
+        const retry = await supabase
+          .from("listings")
+          .upsert(buildRows(false), { onConflict: "source_id,external_id" });
+        error = retry.error;
+      }
+
       if (error) {
         throw new Error(`listings upsert failed: ${error.message}`);
       }

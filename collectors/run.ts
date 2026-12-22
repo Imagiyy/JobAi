@@ -28,8 +28,13 @@ const CONNECTORS: Record<string, SourceConnector> = {
   jooble: joobleConnector,
 };
 
-function parseArgs(argv: string[]): { source: string; dryRun: boolean } {
+function parseArgs(argv: string[]): {
+  source: string;
+  skip: Set<string>;
+  dryRun: boolean;
+} {
   let source = "all";
+  const skip = new Set<string>();
   let dryRun = false;
 
   for (const arg of argv) {
@@ -37,23 +42,29 @@ function parseArgs(argv: string[]): { source: string; dryRun: boolean } {
       dryRun = true;
     } else if (arg.startsWith("--source=")) {
       source = arg.slice("--source=".length).trim().toLowerCase();
+    } else if (arg.startsWith("--skip=")) {
+      for (const s of arg.slice("--skip=".length).split(",")) {
+        const clean = s.trim().toLowerCase();
+        if (clean) skip.add(clean);
+      }
     }
   }
 
-  return { source, dryRun };
+  return { source, skip, dryRun };
 }
 
 async function main(): Promise<void> {
   loadEnvLocalIfPresent();
-  const { source, dryRun } = parseArgs(process.argv.slice(2));
+  const { source, skip, dryRun } = parseArgs(process.argv.slice(2));
 
-  const requestedKeys =
+  const requestedKeys = (
     source === "all"
       ? Object.keys(CONNECTORS)
       : source
           .split(",")
           .map((s) => s.trim())
-          .filter(Boolean);
+          .filter(Boolean)
+  ).filter((k) => !skip.has(k));
 
   const unknown = requestedKeys.filter((k) => !CONNECTORS[k]);
   if (requestedKeys.length === 0 || unknown.length > 0) {
