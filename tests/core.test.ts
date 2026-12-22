@@ -172,6 +172,18 @@ test("getCanonicalDomain and extractBranches classify core engineering roles", (
     getCanonicalDomain({ title: "product design", field: "design" }),
     "Product & Design"
   );
+  assert.equal(
+    getCanonicalDomain({ title: "AWS SaaS Dev_Java_6 to 9yrs_RA" }),
+    "Software & CS"
+  );
+  assert.equal(
+    getCanonicalDomain({ title: "Senior Lead Digital Verification CAD Flow Engineer" }),
+    "Semiconductor & VLSI"
+  );
+  assert.deepEqual(
+    extractBranches("Senior Lead Digital Verification CAD Flow Engineer", ""),
+    []
+  );
   assert.deepEqual(
     extractBranches("Embedded Firmware Intern", "ARM Cortex-M, RTOS, PCB bringup"),
     ["ECE", "EEE"]
@@ -244,6 +256,24 @@ test("browseEngine filters, sorts, and paginates accurately", () => {
   const byBranch = filterAndSortListings(indexed, facets, { branch: "ECE" }, Date.now());
   assert.equal(byBranch.total, 1);
   assert.equal(byBranch.items[0].id, "1");
+
+  const unrelatedCompanyIndustry = indexCatalogListings([
+    {
+      ...sample[1],
+      id: "3",
+      title: "Trade Compliance Specialist",
+      summary_plain: "Handles customs compliance paperwork",
+      field: "Compliance",
+      industry: "Semiconductor / Embedded / AI",
+    },
+  ]);
+  const byEmbedded = filterAndSortListings(
+    unrelatedCompanyIndustry.indexed,
+    unrelatedCompanyIndustry.facets,
+    { q: "embedded" },
+    Date.now()
+  );
+  assert.equal(byEmbedded.total, 0);
 
   const byDeadline = filterAndSortListings(indexed, facets, { sort: "deadline" }, Date.now());
   assert.equal(byDeadline.items[0].id, "2");

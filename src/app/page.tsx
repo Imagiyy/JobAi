@@ -3,10 +3,10 @@ import { BrowseListings } from "@/components/BrowseListings";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WorkspaceHeader } from "@/components/WorkspaceHeader";
 import { filterAndSortListings } from "@/lib/browseEngine";
-import { getIndexedCatalog } from "@/lib/listingsQuery";
+import { getCachedIndexedCatalog } from "@/lib/listingsQuery";
 
 async function ListingsSection() {
-  const { indexed, facets, fetchedAtMs, errorMessage } = await getIndexedCatalog();
+  const { indexed, facets, fetchedAtMs, errorMessage } = await getCachedIndexedCatalog();
   const initialPage = filterAndSortListings(
     indexed,
     facets,

@@ -109,7 +109,6 @@ export function indexCatalogListings(listings: PublicListing[]): {
         raw.state ?? "",
         raw.field ?? "",
         domain,
-        raw.industry ?? "",
         branches.join(" "),
       ]
         .join(" ")

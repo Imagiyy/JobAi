@@ -294,7 +294,10 @@ export function BrowseListings({
       }
     });
 
-    fetch(`/api/listings?${sp.toString()}`, { signal: controller.signal })
+    fetch(`/api/listings?${sp.toString()}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed to load opportunities.");
         return (await res.json()) as BrowsePageResult;
@@ -1008,12 +1011,22 @@ export function BrowseListings({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 text-sm">
-              <span className="text-slate-600">
-                Showing{" "}
-                <strong className="font-semibold text-slate-900">
-                  {totalCount}
-                </strong>{" "}
-                of {facets.totalAll}
+              <span aria-live="polite" className="text-slate-600">
+                {isBusy ? (
+                  <span className="font-medium text-indigo-700">
+                    Updating results…
+                  </span>
+                ) : fetchError ? (
+                  <span className="text-rose-700">Could not update count</span>
+                ) : (
+                  <>
+                    Showing{" "}
+                    <strong className="font-semibold text-slate-900">
+                      {totalCount}
+                    </strong>{" "}
+                    of {facets.totalAll}
+                  </>
+                )}
               </span>
               {hasActiveFilters && (
                 <>

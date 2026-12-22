@@ -55,15 +55,18 @@ export function getCanonicalDomain(listing: ClassifiableListing): CanonicalDomai
     return listing.canonical_domain as CanonicalDomain;
   }
 
-  const title = listing.title.toLowerCase();
-  const field = (listing.field ?? "").toLowerCase();
-  const industry = (listing.industry ?? "").toLowerCase();
+  const normalizeTokens = (s: string) =>
+    s.toLowerCase().replace(/[_/]+/g, " ");
+
+  const title = normalizeTokens(listing.title);
+  const field = normalizeTokens(listing.field ?? "");
+  const industry = normalizeTokens(listing.industry ?? "");
   const primary = `${title} ${field}`;
   const full = `${primary} ${industry}`;
 
-  // 1. Core Semiconductor / VLSI / Silicon
+  // 1. Core Semiconductor / VLSI / Silicon (checked before generic CAD / Mechanical)
   if (
-    /\b(vlsi|rtl|fpga|asic|soc\b|verilog|systemverilog|uvm|dft\b|physical design|floorplan|sta\b|synthesis|chiplet|silicon|semiconductor|cmos|serdes|ddr\d?|pcie|hbm\b|eda\b|lithography|photomask|post-silicon|timing closure|design verification|analog ic|layout engineer|tapeout|wafer|foundry|sram|dram|nand)\b/.test(
+    /\b(vlsi|rtl|fpga|asic|soc\b|verilog|systemverilog|uvm|dft\b|physical design|floorplan|sta\b|synthesis|chiplet|silicon|semiconductor|cmos|serdes|ddr\d?|pcie|hbm\b|eda\b|cad flow|digital verification|lithography|photomask|post-silicon|timing closure|design verification|analog ic|layout engineer|tapeout|wafer|foundry|sram|dram|nand)\b/.test(
       primary
     )
   ) {
@@ -198,8 +201,9 @@ export function extractBranches(
   summary = "",
   field?: string | null
 ): EngineeringBranch[] {
-  const text = `${title} ${field ?? ""} ${summary}`;
+  const text = `${title} ${field ?? ""} ${summary}`.replace(/[_/]+/g, " ");
   const out = new Set<EngineeringBranch>();
+  const isChipCad = /\b(cad flow|digital verification|rtl|vlsi|asic|physical design|eda\b)\b/i.test(text);
 
   if (
     /\b(ece|e\.c\.e|electronics\s+(?:and|&)\s+comm(?:unication)?|telecomm|rf\b|wireless|embedded|firmware|vlsi|rtl\b|fpga|asic|verilog|systemverilog|soc\b|signal processing|microcontroller|antenna|modem)\b/i.test(
@@ -230,6 +234,7 @@ export function extractBranches(
     out.add("IT");
   }
   if (
+    !isChipCad &&
     /\b(mechanical\s+eng|mechanical|cad\b|cae\b|solidworks|catia|ansys|thermal|hvac|manufacturing\s+eng|production\s+eng|automotive|chassis|powertrain|piping|cnc\b|tooling)\b/i.test(
       text
     )

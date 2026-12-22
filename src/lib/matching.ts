@@ -98,7 +98,6 @@ export function scoreListingForPreferences(
     listing.summary_plain,
     listing.field ?? "",
     domain,
-    listing.industry ?? "",
     listing.city ?? "",
     listing.state ?? "",
     listingBranches.join(" "),
