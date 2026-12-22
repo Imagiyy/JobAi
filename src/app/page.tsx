@@ -2,17 +2,10 @@ import { Suspense } from "react";
 import { BrowseListings } from "@/components/BrowseListings";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WorkspaceHeader } from "@/components/WorkspaceHeader";
-import { filterAndSortListings } from "@/lib/browseEngine";
-import { getCachedIndexedCatalog } from "@/lib/listingsQuery";
+import { getCachedInitialBrowsePage } from "@/lib/listingsQuery";
 
 async function ListingsSection() {
-  const { indexed, facets, fetchedAtMs, errorMessage } = await getCachedIndexedCatalog();
-  const initialPage = filterAndSortListings(
-    indexed,
-    facets,
-    { page: 1, pageSize: 20, sort: "newest" },
-    fetchedAtMs
-  );
+  const { initialPage, errorMessage } = await getCachedInitialBrowsePage();
 
   return (
     <BrowseListings

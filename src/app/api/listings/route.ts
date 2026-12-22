@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { filterAndSortListings, type BrowseSort } from "@/lib/browseEngine";
-import { getIndexedCatalog } from "@/lib/listingsQuery";
+import type { BrowseSort } from "@/lib/browseEngine";
+import { queryBrowsePage } from "@/lib/listingsQuery";
 
 const VALID_SORTS = new Set<BrowseSort>([
   "newest",
@@ -26,38 +26,32 @@ export async function GET(request: NextRequest) {
       )
     : undefined;
 
-  const { indexed, facets, fetchedAtMs, errorMessage } = await getIndexedCatalog();
-  if (errorMessage) {
-    return NextResponse.json({ error: errorMessage }, { status: 503 });
-  }
-
   const pageNum = Number.parseInt(sp.get("page") ?? "1", 10);
   const pageSizeNum = Number.parseInt(sp.get("pageSize") ?? "20", 10);
 
-  const result = filterAndSortListings(
-    indexed,
-    facets,
-    {
-      q: (sp.get("q") ?? "").slice(0, 120),
-      exclude: (sp.get("exclude") ?? "").slice(0, 200),
-      employmentType: sp.get("type") ?? "all",
-      domain: sp.get("domain") ?? "all",
-      branch: sp.get("branch") ?? "all",
-      experience: sp.get("exp") ?? "all",
-      workMode: sp.get("mode") ?? "all",
-      state: sp.get("state") ?? "all",
-      freshnessDays: sp.get("fresh") ?? "all",
-      passoutYear: sp.get("batch") ?? "all",
-      includeUnlistedBatch: sp.get("unlisted") !== "0",
-      paidOnly: sp.get("paid") === "1",
-      govOnly: sp.get("gov") === "1",
-      sort,
-      page: Number.isFinite(pageNum) ? pageNum : 1,
-      pageSize: Number.isFinite(pageSizeNum) ? pageSizeNum : 20,
-      hiddenIds,
-    },
-    fetchedAtMs
-  );
+  const { result, errorMessage } = await queryBrowsePage({
+    q: (sp.get("q") ?? "").slice(0, 120),
+    exclude: (sp.get("exclude") ?? "").slice(0, 200),
+    employmentType: sp.get("type") ?? "all",
+    domain: sp.get("domain") ?? "all",
+    branch: sp.get("branch") ?? "all",
+    experience: sp.get("exp") ?? "all",
+    workMode: sp.get("mode") ?? "all",
+    state: sp.get("state") ?? "all",
+    freshnessDays: sp.get("fresh") ?? "all",
+    passoutYear: sp.get("batch") ?? "all",
+    includeUnlistedBatch: sp.get("unlisted") !== "0",
+    paidOnly: sp.get("paid") === "1",
+    govOnly: sp.get("gov") === "1",
+    sort,
+    page: Number.isFinite(pageNum) ? pageNum : 1,
+    pageSize: Number.isFinite(pageSizeNum) ? pageSizeNum : 20,
+    hiddenIds,
+  });
+
+  if (errorMessage) {
+    return NextResponse.json({ error: errorMessage }, { status: 503 });
+  }
 
   return NextResponse.json(result, {
     headers: {
