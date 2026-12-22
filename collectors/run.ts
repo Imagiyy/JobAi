@@ -9,6 +9,8 @@ import { leverConnector } from "./sources/lever";
 import { remoteOkConnector } from "./sources/remoteok";
 import { remotiveConnector } from "./sources/remotive";
 import { smartRecruitersConnector } from "./sources/smartrecruiters";
+import { workableConnector } from "./sources/workable";
+import { workdayConnector } from "./sources/workday";
 import { createSupabaseAdmin } from "./supabaseAdmin";
 import type { SourceConnector } from "./types";
 
@@ -17,6 +19,8 @@ const CONNECTORS: Record<string, SourceConnector> = {
   lever: leverConnector,
   ashby: ashbyConnector,
   smartrecruiters: smartRecruitersConnector,
+  workable: workableConnector,
+  workday: workdayConnector,
   himalayas: himalayasConnector,
   jobicy: jobicyConnector,
   remoteok: remoteOkConnector,
@@ -43,36 +47,45 @@ async function main(): Promise<void> {
   loadEnvLocalIfPresent();
   const { source, dryRun } = parseArgs(process.argv.slice(2));
 
-  const selected =
+  const requestedKeys =
     source === "all"
-      ? Object.values(CONNECTORS)
-      : CONNECTORS[source]
-        ? [CONNECTORS[source]]
-        : [];
+      ? Object.keys(CONNECTORS)
+      : source
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
 
-  if (selected.length === 0) {
+  const unknown = requestedKeys.filter((k) => !CONNECTORS[k]);
+  if (requestedKeys.length === 0 || unknown.length > 0) {
     console.error(
       `Unknown --source="${source}". Valid options: all, ${Object.keys(CONNECTORS).join(", ")}`
     );
     process.exit(1);
   }
 
+  const selected = requestedKeys.map((k) => CONNECTORS[k]);
+
   if (dryRun) {
     let totalKept = 0;
 
     for (const connector of selected) {
       console.log(`\n=== Running ${connector.id} (dry-run) ===`);
+      const started = Date.now();
       const result = await connector.run();
+      const secs = ((Date.now() - started) / 1000).toFixed(1);
       totalKept += result.listings.length;
 
       const flaggedCount = result.listings.filter((l) => l.scam_flag).length;
+      const internCount = result.listings.filter(
+        (l) => l.employment_type === "internship" || l.employment_type === "apprenticeship" || l.employment_type === "graduate_trainee"
+      ).length;
       console.log(
-        `Fetched: ${result.fetchedCount} | India-eligible kept: ${result.listings.length} | Scam-flagged: ${flaggedCount}`
+        `Fetched: ${result.fetchedCount} | India kept: ${result.listings.length} | Intern/GET/Apprentice: ${internCount} | Scam-flagged: ${flaggedCount} (${secs}s)`
       );
 
       if (result.warnings.length > 0) {
-        console.log("Warnings:");
-        for (const w of result.warnings) console.log(`  - ${w}`);
+        console.log(`Warnings (${result.warnings.length}):`);
+        for (const w of result.warnings.slice(0, 10)) console.log(`  - ${w}`);
       }
 
       if (result.listings.length > 0) {
@@ -90,8 +103,10 @@ async function main(): Promise<void> {
 
   for (const connector of selected) {
     console.log(`\n=== Syncing ${connector.id} -> Supabase ===`);
+    const started = Date.now();
     const result = await connector.run();
     const summary = await syncConnectorResultToSupabase(supabase, result);
+    const secs = ((Date.now() - started) / 1000).toFixed(1);
 
     if (summary.status === "error") {
       hasErrors = true;
@@ -100,11 +115,11 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      `OK | fetched: ${summary.fetchedCount} | inserted: ${summary.insertedCount} | updated: ${summary.updatedCount} | cross-source dupes skipped: ${summary.skippedCrossSourceDupes} | expired: ${summary.expiredCount} | raw pruned: ${summary.rawPrunedCount}`
+      `OK (${secs}s) | fetched: ${summary.fetchedCount} | inserted: ${summary.insertedCount} | updated: ${summary.updatedCount} | cross-source dupes skipped: ${summary.skippedCrossSourceDupes} | expired: ${summary.expiredCount} | raw pruned: ${summary.rawPrunedCount}`
     );
     if (summary.warnings.length > 0) {
-      console.log("Warnings:");
-      for (const w of summary.warnings) console.log(`  - ${w}`);
+      console.log(`Warnings (${summary.warnings.length}):`);
+      for (const w of summary.warnings.slice(0, 10)) console.log(`  - ${w}`);
     }
   }
 
