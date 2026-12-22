@@ -5,10 +5,13 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
   isIndiaEligible,
+  isLikelyTestPosting,
   isSafeHttpUrl,
   parseIndianLocation,
+  parseSalaryText,
   stripHtmlToPlainText,
 } from "../normalize";
 import type {
@@ -43,7 +46,6 @@ export const remotiveConnector: SourceConnector = {
     const rawRecords: RawJobRecord[] = [];
     const warnings: string[] = [];
 
-    // Remotive public API: polite <= 4x/day, always credit Remotive & keep original URL.
     const url = "https://remotive.com/api/remote-jobs?limit=150";
 
     try {
@@ -54,22 +56,24 @@ export const remotiveConnector: SourceConnector = {
         const title = (job.title ?? "").trim();
         const companyName = (job.company_name ?? "Unknown Company").trim();
         const applyUrl = job.url ?? "";
-        if (!title || !isSafeHttpUrl(applyUrl)) continue;
+        if (!title || isLikelyTestPosting(title) || !isSafeHttpUrl(applyUrl)) continue;
 
         const locationText = job.candidate_required_location ?? "";
-        if (!isIndiaEligible(locationText)) continue;
+        if (!isIndiaEligible(locationText, [], { title })) continue;
 
         const externalId = String(job.id ?? applyUrl).slice(0, 200);
         const fullPlain = stripHtmlToPlainText(job.description, 4000);
         const summaryPlain = stripHtmlToPlainText(job.description, 500);
         const passoutYears = extractPassoutYears(title, fullPlain);
         const { city, state } = parseIndianLocation(locationText);
+        const salary = parseSalaryText(job.salary, "USD");
+        const field = inferFieldFromTitle(title, summaryPlain, job.category ?? null);
         const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
 
         rawRecords.push({
           source_id: "remotive",
           external_id: externalId,
-          payload: job,
+          payload: { id: job.id, title, company_name: companyName, category: job.category, salary: job.salary, candidate_required_location: locationText, publication_date: job.publication_date },
         });
 
         listings.push({
@@ -87,7 +91,7 @@ export const remotiveConnector: SourceConnector = {
             summaryPlain
           ),
           work_mode: "remote",
-          field: job.category ?? null,
+          field,
           industry: job.category ?? null,
           experience_level: inferExperienceLevel(title, summaryPlain),
           education_level: "any",
@@ -95,10 +99,10 @@ export const remotiveConnector: SourceConnector = {
           city,
           state,
           country_code: "IN",
-          currency: "USD",
-          pay_min: null,
-          pay_max: null,
-          pay_period: null,
+          currency: salary.currency,
+          pay_min: salary.pay_min,
+          pay_max: salary.pay_max,
+          pay_period: salary.pay_period,
           is_unpaid: inferIsUnpaid(`${title} ${summaryPlain} ${job.salary ?? ""}`),
           is_gov_psu: false,
           gov_meta: null,

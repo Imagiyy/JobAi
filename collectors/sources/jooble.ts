@@ -5,10 +5,14 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
   inferWorkMode,
+  isIndiaEligible,
+  isLikelyTestPosting,
   isSafeHttpUrl,
   parseIndianLocation,
+  parseSalaryText,
   sleep,
   stripHtmlToPlainText,
 } from "../normalize";
@@ -38,27 +42,28 @@ interface JoobleResponse {
 }
 
 // 20 focused India queries × 2 cloud runs/day = 40 req/day (well under Jooble's ~100/day free cap).
+// Balanced across electrical, embedded, VLSI/semiconductor, computer/CS, internships, and broad non-tech fields.
 const DEFAULT_QUERIES = [
+  { keywords: "embedded systems intern", location: "India", page: 1 },
+  { keywords: "electrical electronics engineer fresher", location: "India", page: 1 },
+  { keywords: "vlsi fpga firmware engineer", location: "India", page: 1 },
+  { keywords: "semiconductor hardware intern", location: "India", page: 1 },
+  { keywords: "software engineer intern", location: "India", page: 1 },
+  { keywords: "fresher developer", location: "India", page: 1 },
   { keywords: "internship", location: "India", page: 1 },
   { keywords: "fresher", location: "India", page: 1 },
   { keywords: "marketing intern", location: "India", page: 1 },
-  { keywords: "hr finance intern", location: "India", page: 1 },
+  { keywords: "finance hr intern", location: "India", page: 1 },
   { keywords: "content writer freelance", location: "India", page: 1 },
-  { keywords: "part time", location: "India", page: 1 },
-  { keywords: "sales executive fresher", location: "India", page: 1 },
-  { keywords: "accountant fresher", location: "India", page: 1 },
+  { keywords: "data analyst intern", location: "India", page: 1 },
   { keywords: "graphic designer intern", location: "India", page: 1 },
   { keywords: "operations associate fresher", location: "India", page: 1 },
-  { keywords: "data analyst intern", location: "India", page: 1 },
-  { keywords: "teacher tutor part time", location: "India", page: 1 },
-  { keywords: "intern", location: "Bengaluru", page: 1 },
-  { keywords: "intern", location: "Mumbai", page: 1 },
-  { keywords: "intern", location: "Delhi", page: 1 },
-  { keywords: "intern", location: "Hyderabad", page: 1 },
-  { keywords: "intern", location: "Pune", page: 1 },
-  { keywords: "intern", location: "Chennai", page: 1 },
-  { keywords: "work from home fresher", location: "India", page: 1 },
-  { keywords: "customer support fresher", location: "India", page: 1 },
+  { keywords: "sales executive fresher", location: "India", page: 1 },
+  { keywords: "part time work from home", location: "India", page: 1 },
+  { keywords: "graduate engineer trainee", location: "India", page: 1 },
+  { keywords: "robotics iot engineer", location: "India", page: 1 },
+  { keywords: "power electronics automation engineer", location: "India", page: 1 },
+  { keywords: "apprenticeship", location: "India", page: 1 },
 ];
 
 export const joobleConnector: SourceConnector = {
@@ -82,6 +87,8 @@ export const joobleConnector: SourceConnector = {
     }
 
     // IMPORTANT: Jooble puts the API key in the URL path. NEVER log this URL or raw key.
+    // Note: in.jooble.org returns 403 for global/US keys; jooble.org returns mixed global results,
+    // so we strictly enforce `isIndiaEligible(..., { strictIndiaOnly: true })` below!
     const endpoint = `https://jooble.org/api/${encodeURIComponent(apiKey)}`;
     const seenIds = new Set<string>();
     let fetchedCount = 0;
@@ -103,7 +110,13 @@ export const joobleConnector: SourceConnector = {
         for (const job of jobs) {
           const title = (job.title ?? "").trim();
           const applyUrl = job.link ?? "";
-          if (!title || !isSafeHttpUrl(applyUrl)) continue;
+          if (!title || isLikelyTestPosting(title) || !isSafeHttpUrl(applyUrl)) continue;
+
+          const locationText = (job.location ?? "").trim();
+          // Strictly drop non-India listings (prevents US jobs from leaking via jooble.org).
+          if (!isIndiaEligible(locationText, [], { title, strictIndiaOnly: true })) {
+            continue;
+          }
 
           // Extract exact ID string from URL path because JSON.parse rounds 64-bit integer job.id values.
           const idFromLink = applyUrl.match(/\/(?:desc|away)\/(-?\d+)/)?.[1];
@@ -112,11 +125,12 @@ export const joobleConnector: SourceConnector = {
           seenIds.add(externalId);
 
           const companyName = (job.company ?? "Not Listed").trim() || "Not Listed";
-          const locationText = job.location ?? "India";
           const summaryPlain = stripHtmlToPlainText(job.snippet, 500);
           const passoutYears = extractPassoutYears(title, summaryPlain);
           const { city, state } = parseIndianLocation(locationText);
           const workMode = inferWorkMode(locationText, title);
+          const salary = parseSalaryText(job.salary, "INR");
+          const field = inferFieldFromTitle(title, summaryPlain, null);
           const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
 
           rawRecords.push({
@@ -136,11 +150,11 @@ export const joobleConnector: SourceConnector = {
             attribution_url: "https://jooble.org",
             employment_type: inferEmploymentType(
               title,
-              job.type ?? q.keywords,
+              job.type ?? null,
               summaryPlain
             ),
             work_mode: workMode,
-            field: null,
+            field,
             industry: null,
             experience_level: inferExperienceLevel(title, summaryPlain),
             education_level: "any",
@@ -148,10 +162,10 @@ export const joobleConnector: SourceConnector = {
             city,
             state,
             country_code: "IN",
-            currency: "INR",
-            pay_min: null,
-            pay_max: null,
-            pay_period: null,
+            currency: salary.currency,
+            pay_min: salary.pay_min,
+            pay_max: salary.pay_max,
+            pay_period: salary.pay_period,
             is_unpaid: inferIsUnpaid(`${title} ${summaryPlain} ${job.salary ?? ""}`),
             is_gov_psu: false,
             gov_meta: null,
@@ -168,7 +182,6 @@ export const joobleConnector: SourceConnector = {
           });
         }
       } catch (err) {
-        // Redact any accidental URL/key string before recording the warning.
         const rawMsg = err instanceof Error ? err.message : String(err);
         const safeMsg = rawMsg.split(apiKey).join("[REDACTED]");
         warnings.push(`jooble query "${q.keywords}" failed — ${safeMsg}`);

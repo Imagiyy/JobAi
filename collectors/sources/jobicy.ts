@@ -5,8 +5,10 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
   isIndiaEligible,
+  isLikelyTestPosting,
   isSafeHttpUrl,
   parseIndianLocation,
   stripHtmlToPlainText,
@@ -56,7 +58,6 @@ export const jobicyConnector: SourceConnector = {
     const rawRecords: RawJobRecord[] = [];
     const warnings: string[] = [];
 
-    // Jobicy public API: keep polls polite (<= 1/hour) and preserve Jobicy URL/attribution.
     const url = "https://jobicy.com/api/v2/remote-jobs?count=50&geo=india";
 
     try {
@@ -67,10 +68,10 @@ export const jobicyConnector: SourceConnector = {
         const title = (job.jobTitle ?? "").trim();
         const companyName = (job.companyName ?? "Unknown Company").trim();
         const applyUrl = job.url ?? "";
-        if (!title || !isSafeHttpUrl(applyUrl)) continue;
+        if (!title || isLikelyTestPosting(title) || !isSafeHttpUrl(applyUrl)) continue;
 
         const geo = job.jobGeo ?? "India";
-        if (!isIndiaEligible(geo)) continue;
+        if (!isIndiaEligible(geo, [], { title })) continue;
 
         const externalId = String(job.id ?? applyUrl).slice(0, 200);
         const fullPlain = stripHtmlToPlainText(
@@ -86,12 +87,17 @@ export const jobicyConnector: SourceConnector = {
         const rawType = Array.isArray(job.jobType) ? job.jobType.join(" ") : null;
         const payMin = parseOptionalNumber(job.annualSalaryMin);
         const payMax = parseOptionalNumber(job.annualSalaryMax);
+        const field = inferFieldFromTitle(
+          title,
+          summaryPlain,
+          job.jobIndustry?.[0] ?? null
+        );
         const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
 
         rawRecords.push({
           source_id: "jobicy",
           external_id: externalId,
-          payload: job,
+          payload: { id: job.id, jobTitle: title, companyName, jobGeo: geo, jobType: job.jobType, pubDate: job.pubDate },
         });
 
         listings.push({
@@ -105,7 +111,7 @@ export const jobicyConnector: SourceConnector = {
           attribution_url: "https://jobicy.com",
           employment_type: inferEmploymentType(title, rawType, summaryPlain),
           work_mode: "remote",
-          field: job.jobIndustry?.[0] ?? null,
+          field,
           industry: job.jobIndustry?.[0] ?? null,
           experience_level: inferExperienceLevel(
             `${title} ${job.jobLevel ?? ""}`,
@@ -127,7 +133,7 @@ export const jobicyConnector: SourceConnector = {
           posted_at: job.pubDate ? new Date(job.pubDate).toISOString() : null,
           scam_flag: scamFlag,
           scam_reason: scamReason,
-          dedup_key: buildDedupKey(companyName, title, city),
+          dedup_key: buildDedupKey(companyName, title, city ?? "remote"),
           listing_origin: "feed",
         });
       }

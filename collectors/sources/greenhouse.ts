@@ -7,9 +7,11 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
   inferWorkMode,
   isIndiaEligible,
+  isLikelyTestPosting,
   isSafeHttpUrl,
   parseIndianLocation,
   sleep,
@@ -33,6 +35,7 @@ interface GreenhouseJob {
   title: string;
   absolute_url: string;
   location?: { name?: string };
+  offices?: Array<{ name?: string }>;
   departments?: Array<{ name?: string }>;
   content?: string;
   updated_at?: string;
@@ -63,7 +66,7 @@ export const greenhouseConnector: SourceConnector = {
 
     for (let i = 0; i < seeds.length; i++) {
       const seed = seeds[i];
-      if (i > 0) await sleep(1000); // Polite delay between company boards.
+      if (i > 0) await sleep(450);
 
       const url = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(seed.token)}/jobs?content=true`;
 
@@ -73,23 +76,34 @@ export const greenhouseConnector: SourceConnector = {
         fetchedCount += jobs.length;
 
         for (const job of jobs) {
-          const locationName = job.location?.name ?? "";
-          if (!isIndiaEligible(locationName)) continue;
+          const title = (job.title ?? "").trim();
+          if (!title || isLikelyTestPosting(title)) continue;
           if (!isSafeHttpUrl(job.absolute_url)) continue;
 
+          const locationName = job.location?.name ?? "";
+          const officeNames = (job.offices ?? [])
+            .map((o) => o.name ?? "")
+            .filter(Boolean);
+          if (!isIndiaEligible(locationName, officeNames, { title })) continue;
+
+          const combinedLoc = [locationName, ...officeNames].filter(Boolean).join(", ");
           const externalId = `${seed.token}:${job.id}`;
           const fullPlain = stripHtmlToPlainText(job.content, 4000);
           const summaryPlain = stripHtmlToPlainText(job.content, 500);
-          const { city, state } = parseIndianLocation(locationName);
-          const deptName = job.departments?.[0]?.name ?? null;
-          const title = job.title.trim();
+          const { city, state } = parseIndianLocation(combinedLoc);
+          const workMode = inferWorkMode(combinedLoc, title);
+          const deptName = inferFieldFromTitle(
+            title,
+            summaryPlain,
+            job.departments?.[0]?.name ?? null
+          );
           const passoutYears = extractPassoutYears(title, fullPlain);
           const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
 
           rawRecords.push({
             source_id: "greenhouse",
             external_id: externalId,
-            payload: { company: seed.companyName, job },
+            payload: { company: seed.companyName, id: job.id, title, location: job.location, offices: job.offices, updated_at: job.updated_at },
           });
 
           listings.push({
@@ -102,7 +116,7 @@ export const greenhouseConnector: SourceConnector = {
             attribution_name: `${seed.companyName} Careers`,
             attribution_url: `https://boards.greenhouse.io/${seed.token}`,
             employment_type: inferEmploymentType(title, null, summaryPlain),
-            work_mode: inferWorkMode(locationName, title),
+            work_mode: workMode,
             field: deptName,
             industry: seed.industry ?? null,
             experience_level: inferExperienceLevel(title, summaryPlain),
@@ -122,7 +136,11 @@ export const greenhouseConnector: SourceConnector = {
             posted_at: job.first_published ?? job.updated_at ?? null,
             scam_flag: scamFlag,
             scam_reason: scamReason,
-            dedup_key: buildDedupKey(seed.companyName, title, city),
+            dedup_key: buildDedupKey(
+              seed.companyName,
+              title,
+              city ?? (workMode === "remote" ? "remote" : "india")
+            ),
             listing_origin: "feed",
           });
         }

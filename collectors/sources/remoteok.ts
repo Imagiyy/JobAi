@@ -5,8 +5,10 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
   isIndiaEligible,
+  isLikelyTestPosting,
   isSafeHttpUrl,
   parseIndianLocation,
   stripHtmlToPlainText,
@@ -48,18 +50,16 @@ export const remoteOkConnector: SourceConnector = {
         return { sourceId: "remoteok", fetchedCount: 0, listings, rawRecords, warnings };
       }
 
-      // First element of Remote OK API is usually a legal metadata object without position/id.
       const jobs = items.filter((item) => item && item.id && item.position);
 
       for (const job of jobs) {
         const title = (job.position ?? "").trim();
         const companyName = (job.company ?? "Unknown Company").trim();
-        // Keep Remote OK URL as credit/apply target so Remote OK attribution terms are satisfied.
         const applyUrl = job.url ?? job.apply_url ?? "";
-        if (!title || !isSafeHttpUrl(applyUrl)) continue;
+        if (!title || isLikelyTestPosting(title) || !isSafeHttpUrl(applyUrl)) continue;
 
         const locationText = (job.location ?? "").trim() || "Worldwide";
-        if (!isIndiaEligible(locationText)) continue;
+        if (!isIndiaEligible(locationText, [], { title })) continue;
 
         const externalId = String(job.id);
         const fullPlain = stripHtmlToPlainText(job.description, 4000);
@@ -67,6 +67,7 @@ export const remoteOkConnector: SourceConnector = {
         const passoutYears = extractPassoutYears(title, fullPlain);
         const { city, state } = parseIndianLocation(locationText);
         const tags = Array.isArray(job.tags) ? job.tags.join(" ") : "";
+        const field = inferFieldFromTitle(title, summaryPlain, job.tags?.[0] ?? null);
         const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
         const payMin =
           typeof job.salary_min === "number" && job.salary_min > 0
@@ -80,7 +81,7 @@ export const remoteOkConnector: SourceConnector = {
         rawRecords.push({
           source_id: "remoteok",
           external_id: externalId,
-          payload: job,
+          payload: { id: job.id, position: title, company: companyName, location: locationText, tags: job.tags, date: job.date },
         });
 
         listings.push({
@@ -94,7 +95,7 @@ export const remoteOkConnector: SourceConnector = {
           attribution_url: "https://remoteok.com",
           employment_type: inferEmploymentType(title, tags, summaryPlain),
           work_mode: "remote",
-          field: job.tags?.[0] ?? null,
+          field,
           industry: null,
           experience_level: inferExperienceLevel(title, summaryPlain),
           education_level: "any",

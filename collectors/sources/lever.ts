@@ -7,9 +7,11 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
   inferWorkMode,
   isIndiaEligible,
+  isLikelyTestPosting,
   isSafeHttpUrl,
   parseIndianLocation,
   sleep,
@@ -66,7 +68,7 @@ export const leverConnector: SourceConnector = {
 
     for (let i = 0; i < seeds.length; i++) {
       const seed = seeds[i];
-      if (i > 0) await sleep(1000);
+      if (i > 0) await sleep(500);
 
       const url = `https://api.lever.co/v0/postings/${encodeURIComponent(seed.token)}?mode=json`;
 
@@ -78,24 +80,28 @@ export const leverConnector: SourceConnector = {
         for (const job of jobs) {
           const title = (job.text ?? "").trim();
           const applyUrl = job.applyUrl ?? job.hostedUrl ?? "";
-          if (!title || !isSafeHttpUrl(applyUrl)) continue;
+          if (!title || isLikelyTestPosting(title) || !isSafeHttpUrl(applyUrl)) continue;
 
           const locPrimary = job.categories?.location ?? "";
           const allLocs = job.categories?.allLocations ?? [];
-          if (!isIndiaEligible(locPrimary, allLocs)) continue;
+          if (!isIndiaEligible(locPrimary, allLocs, { title })) continue;
 
           const externalId = `${seed.token}:${job.id}`;
           const rawDesc = job.descriptionPlain || job.description;
           const fullPlain = stripHtmlToPlainText(rawDesc, 4000);
           const summaryPlain = stripHtmlToPlainText(rawDesc, 500);
           const passoutYears = extractPassoutYears(title, fullPlain);
-          const { city, state } = parseIndianLocation(
-            `${locPrimary} ${allLocs.join(" ")}`
-          );
+          const combinedLoc = `${locPrimary} ${allLocs.join(" ")}`;
+          const { city, state } = parseIndianLocation(combinedLoc);
           const workMode = inferWorkMode(
-            `${locPrimary} ${allLocs.join(" ")}`,
+            combinedLoc,
             title,
             job.workplaceType ?? null
+          );
+          const field = inferFieldFromTitle(
+            title,
+            summaryPlain,
+            job.categories?.department ?? job.categories?.team ?? null
           );
           const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
           const postedAt =
@@ -106,7 +112,7 @@ export const leverConnector: SourceConnector = {
           rawRecords.push({
             source_id: "lever",
             external_id: externalId,
-            payload: { company: seed.companyName, job },
+            payload: { company: seed.companyName, id: job.id, text: title, categories: job.categories, workplaceType: job.workplaceType, createdAt: job.createdAt },
           });
 
           listings.push({
@@ -124,7 +130,7 @@ export const leverConnector: SourceConnector = {
               summaryPlain
             ),
             work_mode: workMode,
-            field: job.categories?.department ?? job.categories?.team ?? null,
+            field,
             industry: seed.industry ?? null,
             experience_level: inferExperienceLevel(title, summaryPlain),
             education_level: "any",

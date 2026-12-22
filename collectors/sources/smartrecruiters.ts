@@ -7,7 +7,9 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
+  isLikelyTestPosting,
   parseIndianLocation,
   sleep,
 } from "../normalize";
@@ -82,13 +84,13 @@ export const smartRecruitersConnector: SourceConnector = {
 
     for (let i = 0; i < seeds.length; i++) {
       const seed = seeds[i];
-      if (i > 0) await sleep(1000);
+      if (i > 0) await sleep(600);
 
-      const pageLimit = Math.min(seed.maxPages ?? 3, 5);
+      const pageLimit = Math.min(seed.maxPages ?? 4, 10);
       const pageSize = 100;
 
       for (let page = 0; page < pageLimit; page++) {
-        if (page > 0) await sleep(700);
+        if (page > 0) await sleep(500);
         const offset = page * pageSize;
         const url = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(seed.token)}/postings?limit=${pageSize}&offset=${offset}&country=in`;
 
@@ -99,16 +101,24 @@ export const smartRecruitersConnector: SourceConnector = {
 
           for (const job of jobs) {
             const title = (job.name ?? "").trim();
-            if (!title || !job.id) continue;
+            if (!title || !job.id || isLikelyTestPosting(title)) continue;
 
             const applyUrl = `https://jobs.smartrecruiters.com/${encodeURIComponent(seed.token)}/${encodeURIComponent(job.id)}`;
-            const fullLoc =
-              job.location?.fullLocation ??
-              [job.location?.city, job.location?.region, "India"]
-                .filter(Boolean)
-                .join(", ");
+            const fullLoc = [
+              job.location?.city,
+              job.location?.region,
+              job.location?.fullLocation,
+              "India",
+            ]
+              .filter(Boolean)
+              .join(", ");
             const parsed = parseIndianLocation(fullLoc);
-            const city = parsed.city ?? (job.location?.city?.trim() || null);
+            const rawCity = job.location?.city?.trim() || null;
+            const city =
+              parsed.city ??
+              (rawCity
+                ? rawCity.replace(/\b\w/g, (c) => c.toUpperCase())
+                : null);
             const state = parsed.state;
 
             const workMode: WorkMode = job.location?.hybrid
@@ -117,7 +127,7 @@ export const smartRecruitersConnector: SourceConnector = {
                 ? "remote"
                 : "onsite";
 
-            const roleField =
+            const rawField =
               job.department?.label ??
               (job.function?.label && job.function.label !== "Other"
                 ? job.function.label
@@ -125,10 +135,13 @@ export const smartRecruitersConnector: SourceConnector = {
             const industry = seed.industry ?? job.industry?.label ?? null;
             const rawType = job.typeOfEmployment?.label ?? null;
 
+            const cleanLocLabel =
+              job.location?.fullLocation?.replace(/,\s*,\s*/g, ", ").trim() ||
+              [city, state, "India"].filter(Boolean).join(", ");
             const summaryBits = [
               `${seed.companyName} hiring ${title}`,
-              fullLoc ? `in ${fullLoc}` : "in India",
-              roleField ? `(${roleField})` : "",
+              cleanLocLabel ? `in ${cleanLocLabel}` : "in India",
+              rawField ? `(${rawField})` : "",
               rawType ? `· ${rawType}` : "",
               job.experienceLevel?.label ? `· ${job.experienceLevel.label}` : "",
               job.refNumber ? `· Ref ${job.refNumber}` : "",
@@ -137,6 +150,7 @@ export const smartRecruitersConnector: SourceConnector = {
               .join(" ")
               .slice(0, 500);
 
+            const roleField = inferFieldFromTitle(title, summaryBits, rawField);
             const externalId = `${seed.token}:${job.id}`;
             const { scamFlag, scamReason } = checkScamFlags(title, summaryBits, false);
 

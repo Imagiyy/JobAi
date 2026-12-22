@@ -7,9 +7,11 @@ import {
   fetchJsonWithTimeout,
   inferEmploymentType,
   inferExperienceLevel,
+  inferFieldFromTitle,
   inferIsUnpaid,
   inferWorkMode,
   isIndiaEligible,
+  isLikelyTestPosting,
   isSafeHttpUrl,
   parseIndianLocation,
   sleep,
@@ -68,7 +70,7 @@ export const ashbyConnector: SourceConnector = {
 
     for (let i = 0; i < seeds.length; i++) {
       const seed = seeds[i];
-      if (i > 0) await sleep(1000);
+      if (i > 0) await sleep(500);
 
       const url = `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(seed.token)}`;
 
@@ -80,31 +82,35 @@ export const ashbyConnector: SourceConnector = {
         for (const job of jobs) {
           const title = (job.title ?? "").trim();
           const applyUrl = job.applyUrl ?? job.jobUrl ?? "";
-          if (!title || !isSafeHttpUrl(applyUrl)) continue;
+          if (!title || isLikelyTestPosting(title) || !isSafeHttpUrl(applyUrl)) continue;
 
           const locPrimary = job.location ?? "";
           const secondary = (job.secondaryLocations ?? [])
             .map((s) => s.location ?? "")
             .filter(Boolean);
-          if (!isIndiaEligible(locPrimary, secondary)) continue;
+          if (!isIndiaEligible(locPrimary, secondary, { title })) continue;
 
           const externalId = `${seed.token}:${job.id}`;
           const rawDesc = job.descriptionPlain || job.descriptionHtml;
           const fullPlain = stripHtmlToPlainText(rawDesc, 4000);
           const summaryPlain = stripHtmlToPlainText(rawDesc, 500);
           const passoutYears = extractPassoutYears(title, fullPlain);
-          const { city, state } = parseIndianLocation(
-            `${locPrimary} ${secondary.join(" ")}`
-          );
+          const combinedLoc = `${locPrimary} ${secondary.join(" ")}`;
+          const { city, state } = parseIndianLocation(combinedLoc);
           const workMode = job.isRemote
             ? "remote"
-            : inferWorkMode(`${locPrimary} ${secondary.join(" ")}`, title);
+            : inferWorkMode(combinedLoc, title);
+          const field = inferFieldFromTitle(
+            title,
+            summaryPlain,
+            job.department ?? job.team ?? null
+          );
           const { scamFlag, scamReason } = checkScamFlags(title, summaryPlain, false);
 
           rawRecords.push({
             source_id: "ashby",
             external_id: externalId,
-            payload: { company: seed.companyName, job },
+            payload: { company: seed.companyName, id: job.id, title, location: locPrimary, secondary, department: job.department, publishedAt: job.publishedAt },
           });
 
           listings.push({
@@ -122,7 +128,7 @@ export const ashbyConnector: SourceConnector = {
               summaryPlain
             ),
             work_mode: workMode,
-            field: job.department ?? job.team ?? null,
+            field,
             industry: seed.industry ?? null,
             experience_level: inferExperienceLevel(title, summaryPlain),
             education_level: "any",

@@ -2,7 +2,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ConnectorResult, NormalizedListing } from "./types";
 
 const CHUNK_SIZE = 100;
-const ATS_SOURCES = new Set(["greenhouse", "lever", "ashby", "smartrecruiters"]);
+const DB_PAGE_SIZE = 1000;
+const ATS_SOURCES = new Set([
+  "greenhouse",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+  "workable",
+  "workday",
+]);
 
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -56,6 +64,7 @@ export async function syncConnectorResultToSupabase(
   const thirtyDaysAgoIso = new Date(
     Date.now() - 30 * 24 * 60 * 60 * 1000
   ).toISOString();
+  const warnings = [...result.warnings];
 
   // 1. Open sync_runs audit record.
   const { data: runRow, error: runInsertErr } = await supabase
@@ -102,9 +111,11 @@ export async function syncConnectorResultToSupabase(
     // 3. Deduplicate inside this batch.
     const batchUnique = dedupBatch(result.listings);
 
-    // 4. For aggregator feeds, skip items already covered by a direct ATS/curated source in the last 14 days.
+    // 4. For aggregator feeds, skip items already covered by any other active source in the last 14 days.
     let toUpsert = batchUnique;
-    if (!ATS_SOURCES.has(result.sourceId) && batchUnique.length > 0) {
+    const isAts = ATS_SOURCES.has(result.sourceId);
+
+    if (!isAts && batchUnique.length > 0) {
       const existingDupKeys = new Set<string>();
       for (const part of chunk(
         batchUnique.map((l) => l.dedup_key),
@@ -174,46 +185,95 @@ export async function syncConnectorResultToSupabase(
       else insertedCount++;
     }
 
-    // 7. Safe expiry checks (skip ATS absence sweep if the run had warnings or zero items).
-    if (
-      ATS_SOURCES.has(result.sourceId) &&
-      result.warnings.length === 0 &&
-      result.listings.length > 0
-    ) {
-      const seenSet = new Set(toUpsert.map((l) => l.external_id));
-      const { data: activeRows, error } = await supabase
-        .from("listings")
-        .select("id, external_id, missing_runs_count")
-        .eq("source_id", result.sourceId)
-        .eq("status", "active");
-      if (error) {
-        throw new Error(`active listing sweep failed: ${error.message}`);
-      }
-
-      const toIncrement: Array<{ id: string; nextCount: number }> = [];
-      for (const row of activeRows ?? []) {
-        if (!seenSet.has(row.external_id as string)) {
-          toIncrement.push({
-            id: row.id as string,
-            nextCount: ((row.missing_runs_count as number) ?? 0) + 1,
-          });
-        }
-      }
-
-      for (const item of toIncrement) {
-        const updatePayload =
-          item.nextCount >= 2
-            ? { missing_runs_count: item.nextCount, status: "expired" }
-            : { missing_runs_count: item.nextCount };
-        const { error: updErr } = await supabase
+    // 6b. Direct ATS feeds take priority: expire matching active duplicates in aggregator feeds.
+    if (isAts && toUpsert.length > 0) {
+      const aggSources = ["jooble", "himalayas", "jobicy", "remoteok", "remotive"];
+      for (const part of chunk(
+        toUpsert.map((l) => l.dedup_key).filter(Boolean),
+        CHUNK_SIZE
+      )) {
+        const { data: superseded, error: supErr } = await supabase
           .from("listings")
-          .update(updatePayload)
-          .eq("id", item.id);
-        if (updErr) {
-          throw new Error(`expiry update failed: ${updErr.message}`);
+          .update({ status: "expired" })
+          .in("source_id", aggSources)
+          .in("dedup_key", part)
+          .eq("status", "active")
+          .select("id");
+        if (supErr) {
+          warnings.push(`aggregator supersede check failed: ${supErr.message}`);
+        } else {
+          expiredCount += superseded?.length ?? 0;
         }
-        if (item.nextCount >= 2) expiredCount++;
       }
+    }
+
+    // 7. Safe paginated expiry sweep (avoids PostgREST's 1,000-row cap!).
+    // Skip ATS absence sweep if the run had board fetch warnings or zero items.
+    if (isAts && result.warnings.length === 0 && toUpsert.length > 0) {
+      const seenSet = new Set(toUpsert.map((l) => l.external_id));
+      const allActive: Array<{
+        id: string;
+        external_id: string;
+        missing_runs_count: number | null;
+      }> = [];
+
+      for (let page = 0; page < 20; page++) {
+        const from = page * DB_PAGE_SIZE;
+        const to = from + DB_PAGE_SIZE - 1;
+        const { data: pageRows, error } = await supabase
+          .from("listings")
+          .select("id, external_id, missing_runs_count")
+          .eq("source_id", result.sourceId)
+          .eq("status", "active")
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (error) {
+          throw new Error(`active listing sweep failed: ${error.message}`);
+        }
+        const batch = pageRows ?? [];
+        allActive.push(...batch);
+        if (batch.length < DB_PAGE_SIZE) break;
+      }
+
+      // Group IDs by next missing_runs_count so updates are batched instead of N sequential calls.
+      const toExpireIds: string[] = [];
+      const toBumpByCount = new Map<number, string[]>();
+
+      for (const row of allActive) {
+        if (!seenSet.has(row.external_id)) {
+          const nextCount = (row.missing_runs_count ?? 0) + 1;
+          if (nextCount >= 2) {
+            toExpireIds.push(row.id);
+          } else {
+            const list = toBumpByCount.get(nextCount) ?? [];
+            list.push(row.id);
+            toBumpByCount.set(nextCount, list);
+          }
+        }
+      }
+
+      for (const [nextCount, ids] of toBumpByCount) {
+        for (const part of chunk(ids, CHUNK_SIZE)) {
+          const { error: updErr } = await supabase
+            .from("listings")
+            .update({ missing_runs_count: nextCount })
+            .in("id", part);
+          if (updErr) {
+            throw new Error(`missing_runs update failed: ${updErr.message}`);
+          }
+        }
+      }
+
+      for (const part of chunk(toExpireIds, CHUNK_SIZE)) {
+        const { error: expErr } = await supabase
+          .from("listings")
+          .update({ missing_runs_count: 2, status: "expired" })
+          .in("id", part);
+        if (expErr) {
+          throw new Error(`expiry update failed: ${expErr.message}`);
+        }
+      }
+      expiredCount += toExpireIds.length;
     }
 
     // Expire any active listings past their application deadline or unseen for >30 days.
@@ -224,7 +284,8 @@ export async function syncConnectorResultToSupabase(
       .eq("status", "active")
       .lt("deadline", todayDate)
       .select("id");
-    if (!dlErr) expiredCount += pastDeadline?.length ?? 0;
+    if (dlErr) warnings.push(`deadline expiry failed: ${dlErr.message}`);
+    else expiredCount += pastDeadline?.length ?? 0;
 
     const { data: staleRows, error: staleErr } = await supabase
       .from("listings")
@@ -233,7 +294,8 @@ export async function syncConnectorResultToSupabase(
       .eq("status", "active")
       .lt("last_seen_at", thirtyDaysAgoIso)
       .select("id");
-    if (!staleErr) expiredCount += staleRows?.length ?? 0;
+    if (staleErr) warnings.push(`stale expiry failed: ${staleErr.message}`);
+    else expiredCount += staleRows?.length ?? 0;
 
     // 8. Prune old raw_listings (>30 days) to stay well within Supabase Free 500 MB.
     const { data: pruned, error: pruneErr } = await supabase.rpc(
@@ -242,6 +304,8 @@ export async function syncConnectorResultToSupabase(
     );
     if (!pruneErr && typeof pruned === "number") {
       rawPrunedCount = pruned;
+    } else if (pruneErr) {
+      warnings.push(`raw_listings prune failed: ${pruneErr.message}`);
     }
 
     // 9. Record source timestamp and close sync_runs.
@@ -251,7 +315,7 @@ export async function syncConnectorResultToSupabase(
       .eq("id", result.sourceId);
 
     const warningNote =
-      result.warnings.length > 0 ? result.warnings.join(" | ").slice(0, 1000) : null;
+      warnings.length > 0 ? warnings.join(" | ").slice(0, 1000) : null;
 
     await supabase
       .from("sync_runs")
@@ -275,7 +339,7 @@ export async function syncConnectorResultToSupabase(
       updatedCount,
       expiredCount,
       rawPrunedCount,
-      warnings: result.warnings,
+      warnings,
       status: "ok",
     };
   } catch (err) {
@@ -305,7 +369,7 @@ export async function syncConnectorResultToSupabase(
       updatedCount,
       expiredCount,
       rawPrunedCount,
-      warnings: result.warnings,
+      warnings,
       status: "error",
       errorMessage,
     };
