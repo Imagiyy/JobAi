@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ListingCard } from "@/components/ListingCard";
-import { CANONICAL_DOMAINS, getCanonicalDomain } from "@/lib/fields";
-import { scoreListingForPreferences } from "@/lib/matching";
+import type { BrowsePageResult, BrowseSort } from "@/lib/browseEngine";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import type { PublicListing } from "@/types/listing";
 import type {
@@ -13,8 +12,6 @@ import type {
   UserListingAction,
   UserPreferences,
 } from "@/types/user";
-
-const PAGE_SIZE = 20;
 
 const EMPLOYMENT_OPTIONS = [
   { value: "all", label: "All types" },
@@ -52,22 +49,36 @@ const EXPERIENCE_OPTIONS = [
   { value: "senior", label: "Senior (5+ yrs)" },
 ];
 
+const SORT_OPTIONS: Array<{ value: BrowseSort; label: string }> = [
+  { value: "newest", label: "Newest (Gov pinned)" },
+  { value: "deadline", label: "Deadline soonest" },
+  { value: "student_first", label: "Intern & Fresher first" },
+  { value: "pay_first", label: "Pay disclosed first" },
+  { value: "company_asc", label: "Company A–Z" },
+];
+
 const PASSOUT_YEAR_OPTIONS = ["2024", "2025", "2026", "2027", "2028", "2029"];
 
+interface MatchItem {
+  listing: PublicListing;
+  score: number;
+}
+
 export function BrowseListings({
-  initialListings,
-  fetchedAtMs,
+  initialPage,
   errorMessage,
 }: {
-  initialListings: PublicListing[];
-  fetchedAtMs: number;
+  initialPage: BrowsePageResult;
   errorMessage: string | null;
 }) {
   const [tab, setTab] = useState<"all" | "matches">("all");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [exclude, setExclude] = useState("");
+  const [debouncedExclude, setDebouncedExclude] = useState("");
   const [employmentType, setEmploymentType] = useState("all");
   const [domainFilter, setDomainFilter] = useState("all");
+  const [branchFilter, setBranchFilter] = useState("all");
   const [experienceFilter, setExperienceFilter] = useState("all");
   const [workMode, setWorkMode] = useState("all");
   const [stateFilter, setStateFilter] = useState("all");
@@ -76,38 +87,292 @@ export function BrowseListings({
   const [includeUnlistedBatch, setIncludeUnlistedBatch] = useState(true);
   const [paidOnly, setPaidOnly] = useState(false);
   const [govOnly, setGovOnly] = useState(false);
+  const [sort, setSort] = useState<BrowseSort>("newest");
   const [page, setPage] = useState(1);
+  const [urlHydrated, setUrlHydrated] = useState(false);
+
+  const [browseResult, setBrowseResult] = useState<BrowsePageResult>(initialPage);
+  const [loadingPage, setLoadingPage] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(errorMessage);
+
+  const [matchItems, setMatchItems] = useState<MatchItem[]>([]);
+  const [matchTotal, setMatchTotal] = useState(0);
+  const [matchTotalPages, setMatchTotalPages] = useState(1);
+  const [loadingMatches, setLoadingMatches] = useState(false);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [actionsMap, setActionsMap] = useState<Record<string, UserListingAction>>({});
   const [toast, setToast] = useState<string | null>(null);
-  const [urlBanner, setUrlBanner] = useState<{ tone: "amber" | "emerald"; text: string } | null>(null);
+  const [urlBanner, setUrlBanner] = useState<{
+    tone: "amber" | "emerald";
+    text: string;
+  } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didSkipInitialFetchRef = useRef(false);
 
   const [reportTarget, setReportTarget] = useState<PublicListing | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>("scam_fee");
   const [reportDetails, setReportDetails] = useState("");
   const [submittingReport, setSubmittingReport] = useState(false);
 
+  const hiddenIdsKey = useMemo(() => {
+    const ids = Object.values(actionsMap)
+      .filter((a) => a.is_hidden)
+      .map((a) => a.listing_id)
+      .sort();
+    return ids.join(",");
+  }, [actionsMap]);
+
+  // Hydrate filters + banners from URL on first client render (keeps `/` statically prerendered).
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("authError") === "1") {
-      Promise.resolve().then(() =>
+    const sp = new URLSearchParams(window.location.search);
+    Promise.resolve().then(() => {
+      if (sp.get("authError") === "1") {
         setUrlBanner({
           tone: "amber",
           text: "Google sign-in did not complete. Please try again.",
-        })
-      );
-    } else if (params.get("deleted") === "1") {
-      Promise.resolve().then(() =>
+        });
+      } else if (sp.get("deleted") === "1") {
         setUrlBanner({
           tone: "emerald",
           text: "Your account and saved data have been permanently deleted.",
-        })
-      );
-    }
+        });
+      }
+
+      const qVal = sp.get("q") ?? "";
+      const exVal = sp.get("exclude") ?? "";
+      const typeVal = sp.get("type") ?? "all";
+      const domainVal = sp.get("domain") ?? "all";
+      const branchVal = sp.get("branch") ?? "all";
+      const expVal = sp.get("exp") ?? "all";
+      const modeVal = sp.get("mode") ?? "all";
+      const stateVal = sp.get("state") ?? "all";
+      const freshVal = sp.get("fresh") ?? "all";
+      const batchVal = sp.get("batch") ?? "all";
+      const unlistedVal = sp.get("unlisted") !== "0";
+      const paidVal = sp.get("paid") === "1";
+      const govVal = sp.get("gov") === "1";
+      const sortVal = (sp.get("sort") ?? "newest") as BrowseSort;
+      const pageVal = Math.max(1, Number.parseInt(sp.get("page") ?? "1", 10) || 1);
+
+      if (qVal) {
+        setQuery(qVal);
+        setDebouncedQuery(qVal);
+      }
+      if (exVal) {
+        setExclude(exVal);
+        setDebouncedExclude(exVal);
+      }
+      if (typeVal !== "all") setEmploymentType(typeVal);
+      if (domainVal !== "all") setDomainFilter(domainVal);
+      if (branchVal !== "all") setBranchFilter(branchVal);
+      if (expVal !== "all") setExperienceFilter(expVal);
+      if (modeVal !== "all") setWorkMode(modeVal);
+      if (stateVal !== "all") setStateFilter(stateVal);
+      if (freshVal !== "all") setFreshnessDays(freshVal);
+      if (batchVal !== "all") setPassoutYear(batchVal);
+      if (!unlistedVal) setIncludeUnlistedBatch(false);
+      if (paidVal) setPaidOnly(true);
+      if (govVal) setGovOnly(true);
+      if (SORT_OPTIONS.some((o) => o.value === sortVal)) setSort(sortVal);
+      if (pageVal > 1) setPage(pageVal);
+
+      setUrlHydrated(true);
+    });
   }, []);
+
+  // Debounce free-text inputs so typing doesn't spam `/api/listings`.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query), 220);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedExclude(exclude), 220);
+    return () => clearTimeout(t);
+  }, [exclude]);
+
+  // Keep shareable URL in sync with Browse filters (never overwrites authError/deleted before dismiss).
+  useEffect(() => {
+    if (!urlHydrated || tab !== "all") return;
+    const sp = new URLSearchParams();
+    if (debouncedQuery.trim()) sp.set("q", debouncedQuery.trim());
+    if (debouncedExclude.trim()) sp.set("exclude", debouncedExclude.trim());
+    if (employmentType !== "all") sp.set("type", employmentType);
+    if (domainFilter !== "all") sp.set("domain", domainFilter);
+    if (branchFilter !== "all") sp.set("branch", branchFilter);
+    if (experienceFilter !== "all") sp.set("exp", experienceFilter);
+    if (workMode !== "all") sp.set("mode", workMode);
+    if (stateFilter !== "all") sp.set("state", stateFilter);
+    if (freshnessDays !== "all") sp.set("fresh", freshnessDays);
+    if (passoutYear !== "all") {
+      sp.set("batch", passoutYear);
+      if (!includeUnlistedBatch) sp.set("unlisted", "0");
+    }
+    if (paidOnly) sp.set("paid", "1");
+    if (govOnly) sp.set("gov", "1");
+    if (sort !== "newest") sp.set("sort", sort);
+    if (page > 1) sp.set("page", String(page));
+
+    const qs = sp.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
+  }, [
+    urlHydrated,
+    tab,
+    debouncedQuery,
+    debouncedExclude,
+    employmentType,
+    domainFilter,
+    branchFilter,
+    experienceFilter,
+    workMode,
+    stateFilter,
+    freshnessDays,
+    passoutYear,
+    includeUnlistedBatch,
+    paidOnly,
+    govOnly,
+    sort,
+    page,
+  ]);
+
+  // Fetch server-filtered 20-card page from `/api/listings`.
+  useEffect(() => {
+    if (!urlHydrated || tab !== "all") return;
+
+    const isDefaultQuery =
+      !debouncedQuery.trim() &&
+      !debouncedExclude.trim() &&
+      employmentType === "all" &&
+      domainFilter === "all" &&
+      branchFilter === "all" &&
+      experienceFilter === "all" &&
+      workMode === "all" &&
+      stateFilter === "all" &&
+      freshnessDays === "all" &&
+      passoutYear === "all" &&
+      includeUnlistedBatch &&
+      !paidOnly &&
+      !govOnly &&
+      sort === "newest" &&
+      page === 1 &&
+      !hiddenIdsKey;
+
+    if (isDefaultQuery && !didSkipInitialFetchRef.current) {
+      didSkipInitialFetchRef.current = true;
+      return;
+    }
+    didSkipInitialFetchRef.current = true;
+
+    const sp = new URLSearchParams();
+    if (debouncedQuery.trim()) sp.set("q", debouncedQuery.trim());
+    if (debouncedExclude.trim()) sp.set("exclude", debouncedExclude.trim());
+    if (employmentType !== "all") sp.set("type", employmentType);
+    if (domainFilter !== "all") sp.set("domain", domainFilter);
+    if (branchFilter !== "all") sp.set("branch", branchFilter);
+    if (experienceFilter !== "all") sp.set("exp", experienceFilter);
+    if (workMode !== "all") sp.set("mode", workMode);
+    if (stateFilter !== "all") sp.set("state", stateFilter);
+    if (freshnessDays !== "all") sp.set("fresh", freshnessDays);
+    if (passoutYear !== "all") {
+      sp.set("batch", passoutYear);
+      if (!includeUnlistedBatch) sp.set("unlisted", "0");
+    }
+    if (paidOnly) sp.set("paid", "1");
+    if (govOnly) sp.set("gov", "1");
+    if (sort !== "newest") sp.set("sort", sort);
+    if (page > 1) sp.set("page", String(page));
+    if (hiddenIdsKey) sp.set("hidden", hiddenIdsKey);
+
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        setLoadingPage(true);
+        setFetchError(null);
+      }
+    });
+
+    fetch(`/api/listings?${sp.toString()}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Failed to load opportunities.");
+        return (await res.json()) as BrowsePageResult;
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setBrowseResult(data);
+          setLoadingPage(false);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setFetchError(
+          err instanceof Error ? err.message : "Could not load opportunities."
+        );
+        setLoadingPage(false);
+      });
+
+    return () => controller.abort();
+  }, [
+    urlHydrated,
+    tab,
+    debouncedQuery,
+    debouncedExclude,
+    employmentType,
+    domainFilter,
+    branchFilter,
+    experienceFilter,
+    workMode,
+    stateFilter,
+    freshnessDays,
+    passoutYear,
+    includeUnlistedBatch,
+    paidOnly,
+    govOnly,
+    sort,
+    page,
+    hiddenIdsKey,
+  ]);
+
+  // Fetch ranked My Matches page server-side when the tab is active.
+  useEffect(() => {
+    if (tab !== "matches" || !prefs) return;
+    const controller = new AbortController();
+    const hiddenIds = hiddenIdsKey ? hiddenIdsKey.split(",") : [];
+
+    Promise.resolve().then(() => {
+      if (!controller.signal.aborted) setLoadingMatches(true);
+    });
+
+    fetch("/api/matches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({ prefs, hiddenIds, page, pageSize: 20 }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Could not load matches.");
+        return (await res.json()) as {
+          items: MatchItem[];
+          total: number;
+          totalPages: number;
+        };
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setMatchItems(data.items);
+          setMatchTotal(data.total);
+          setMatchTotalPages(data.totalPages);
+          setLoadingMatches(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadingMatches(false);
+      });
+
+    return () => controller.abort();
+  }, [tab, prefs, hiddenIdsKey, page]);
 
   useEffect(() => {
     if (!reportTarget) return;
@@ -136,12 +401,21 @@ export function BrowseListings({
       let prefRes = await supabase!
         .from("user_preferences")
         .select(
-          "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
+          "include_keywords, exclude_keywords, preferred_fields, preferred_branches, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
         )
         .eq("user_id", uid)
         .maybeSingle();
 
-      // Zero-downtime fallback before migration 004_passout_year.sql is applied.
+      // Zero-downtime fallback before migration 006 / 004 are applied.
+      if (prefRes.error?.code === "42703") {
+        prefRes = await supabase!
+          .from("user_preferences")
+          .select(
+            "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
+          )
+          .eq("user_id", uid)
+          .maybeSingle();
+      }
       if (prefRes.error?.code === "42703") {
         prefRes = await supabase!
           .from("user_preferences")
@@ -154,10 +428,11 @@ export function BrowseListings({
 
       const actRes = await supabase!
         .from("user_listing_actions")
-        .select("listing_id, is_bookmarked, is_hidden, tracker_status, applied_at, note")
+        .select(
+          "listing_id, is_bookmarked, is_hidden, tracker_status, applied_at, note"
+        )
         .eq("user_id", uid);
 
-      // Keep fallback variable cleanly typed as UserPreferences.
       if (!mounted) return;
       if (prefRes.data) setPrefs(prefRes.data as unknown as UserPreferences);
       if (actRes.data) {
@@ -261,7 +536,8 @@ export function BrowseListings({
     await upsertAction(listingId, {
       tracker_status: status,
       applied_at: appliedAt,
-      is_bookmarked: status !== "none" ? true : actionsMap[listingId]?.is_bookmarked ?? false,
+      is_bookmarked:
+        status !== "none" ? true : actionsMap[listingId]?.is_bookmarked ?? false,
     });
     if (userId) flash(`Status updated to ${status}.`);
   }
@@ -293,156 +569,23 @@ export function BrowseListings({
     setReportDetails("");
   }
 
-  const indexedListings = useMemo(
-    () =>
-      initialListings.map((listing) => ({
-        listing,
-        domain: getCanonicalDomain(listing),
-      })),
-    [initialListings]
-  );
-
-  const domainCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of indexedListings) {
-      counts.set(item.domain, (counts.get(item.domain) ?? 0) + 1);
+  async function handleCopyShareLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      flash("Filtered link copied — share it anywhere!");
+    } catch {
+      flash("Copy failed — copy the URL from your browser address bar.");
     }
-    return CANONICAL_DOMAINS.filter((d) => (counts.get(d) ?? 0) > 0).map((d) => ({
-      value: d,
-      count: counts.get(d) ?? 0,
-    }));
-  }, [indexedListings]);
-
-  const companyCount = useMemo(() => {
-    const s = new Set<string>();
-    for (const l of initialListings) s.add(l.company_name);
-    return s.size;
-  }, [initialListings]);
-
-  const states = useMemo(() => {
-    const set = new Set<string>();
-    for (const l of initialListings) {
-      if (l.state) set.add(l.state);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [initialListings]);
-
-  const results = useMemo(() => {
-    if (tab === "matches") {
-      if (!prefs) return [] as Array<{ listing: PublicListing; score: number | null }>;
-      const scored: Array<{ listing: PublicListing; score: number }> = [];
-      for (const l of initialListings) {
-        if (actionsMap[l.id]?.is_hidden) continue;
-        const score = scoreListingForPreferences(l, prefs, fetchedAtMs);
-        if (score !== null) scored.push({ listing: l, score });
-      }
-      scored.sort((a, b) => b.score - a.score);
-      return scored;
-    }
-
-    const q = query.trim().toLowerCase();
-    const excludeWords = exclude
-      .split(",")
-      .map((w) => w.trim().toLowerCase())
-      .filter(Boolean);
-    const maxAgeMs =
-      freshnessDays === "all"
-        ? null
-        : Number(freshnessDays) * 24 * 60 * 60 * 1000;
-
-    return indexedListings
-      .filter(({ listing: l, domain }) => {
-        if (actionsMap[l.id]?.is_hidden) return false;
-        if (employmentType !== "all" && l.employment_type !== employmentType) {
-          return false;
-        }
-        if (domainFilter !== "all" && domain !== domainFilter) return false;
-        if (
-          experienceFilter !== "all" &&
-          l.experience_level !== experienceFilter
-        ) {
-          return false;
-        }
-        if (workMode !== "all" && l.work_mode !== workMode) return false;
-        if (stateFilter === "__remote__" && l.work_mode !== "remote") return false;
-        if (
-          stateFilter !== "all" &&
-          stateFilter !== "__remote__" &&
-          l.state !== stateFilter
-        ) {
-          return false;
-        }
-        if (paidOnly && l.is_unpaid) return false;
-        if (govOnly && !l.is_gov_psu) return false;
-
-        if (passoutYear !== "all") {
-          const years = l.passout_years ?? [];
-          if (years.length === 0) {
-            if (!includeUnlistedBatch) return false;
-          } else if (!years.includes(Number(passoutYear))) {
-            return false;
-          }
-        }
-
-        if (maxAgeMs !== null) {
-          if (!l.posted_at) return false;
-          const postedMs = new Date(l.posted_at).getTime();
-          if (Number.isNaN(postedMs) || fetchedAtMs - postedMs > maxAgeMs) {
-            return false;
-          }
-        }
-
-        const haystack = [
-          l.title,
-          l.company_name,
-          l.summary_plain,
-          l.city ?? "",
-          l.state ?? "",
-          l.field ?? "",
-          domain,
-          l.industry ?? "",
-        ]
-          .join(" ")
-          .toLowerCase();
-
-        if (q && !haystack.includes(q)) return false;
-        if (excludeWords.some((word) => haystack.includes(word))) return false;
-        return true;
-      })
-      .map(({ listing }) => ({ listing, score: null }));
-  }, [
-    tab,
-    prefs,
-    actionsMap,
-    initialListings,
-    indexedListings,
-    fetchedAtMs,
-    query,
-    exclude,
-    employmentType,
-    domainFilter,
-    experienceFilter,
-    workMode,
-    stateFilter,
-    freshnessDays,
-    passoutYear,
-    includeUnlistedBatch,
-    paidOnly,
-    govOnly,
-  ]);
-
-  const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageItems = results.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
-  );
+  }
 
   function resetFilters() {
     setQuery("");
+    setDebouncedQuery("");
     setExclude("");
+    setDebouncedExclude("");
     setEmploymentType("all");
     setDomainFilter("all");
+    setBranchFilter("all");
     setExperienceFilter("all");
     setWorkMode("all");
     setStateFilter("all");
@@ -451,6 +594,7 @@ export function BrowseListings({
     setIncludeUnlistedBatch(true);
     setPaidOnly(false);
     setGovOnly(false);
+    setSort("newest");
     setPage(1);
   }
 
@@ -459,13 +603,25 @@ export function BrowseListings({
     exclude ||
     employmentType !== "all" ||
     domainFilter !== "all" ||
+    branchFilter !== "all" ||
     experienceFilter !== "all" ||
     workMode !== "all" ||
     stateFilter !== "all" ||
     freshnessDays !== "all" ||
     passoutYear !== "all" ||
     paidOnly ||
-    govOnly;
+    govOnly ||
+    sort !== "newest";
+
+  const { facets } = browseResult;
+  const displayItems: Array<{ listing: PublicListing; score: number | null }> =
+    tab === "matches"
+      ? matchItems
+      : browseResult.items.map((listing) => ({ listing, score: null }));
+  const totalCount = tab === "matches" ? matchTotal : browseResult.total;
+  const totalPages = tab === "matches" ? matchTotalPages : browseResult.totalPages;
+  const safePage = Math.min(page, Math.max(1, totalPages));
+  const isBusy = tab === "matches" ? loadingMatches : loadingPage;
 
   return (
     <div>
@@ -498,9 +654,9 @@ export function BrowseListings({
         </div>
       )}
 
-      {errorMessage && (
+      {fetchError && (
         <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-          {errorMessage}
+          {fetchError}
         </div>
       )}
 
@@ -519,7 +675,7 @@ export function BrowseListings({
                 : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
             }`}
           >
-            All Opportunities ({initialListings.length})
+            All Opportunities ({facets.totalAll})
           </button>
 
           <button
@@ -539,7 +695,7 @@ export function BrowseListings({
           </button>
         </div>
         <p className="text-xs text-slate-500">
-          {companyCount} employers hiring across India
+          {facets.companyCount} employers hiring across India
         </p>
       </div>
 
@@ -565,7 +721,7 @@ export function BrowseListings({
                   setQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="e.g. intern, marketing, Bengaluru, Python…"
+                placeholder="e.g. embedded, VLSI, intern, Bengaluru, Python…"
                 className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
               />
             </div>
@@ -607,9 +763,34 @@ export function BrowseListings({
                 className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
               >
                 <option value="all">All fields</option>
-                {domainCounts.map((d) => (
+                {facets.domains.map((d) => (
                   <option key={d.value} value={d.value}>
                     {d.value} ({d.count})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="branch-select"
+                className="mb-1 block text-xs font-medium text-slate-600"
+              >
+                Engineering Branch
+              </label>
+              <select
+                id="branch-select"
+                value={branchFilter}
+                onChange={(e) => {
+                  setBranchFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              >
+                <option value="all">All branches</option>
+                {facets.branches.map((b) => (
+                  <option key={b.value} value={b.value}>
+                    {b.value} ({b.count})
                   </option>
                 ))}
               </select>
@@ -705,7 +886,7 @@ export function BrowseListings({
               >
                 <option value="all">All India</option>
                 <option value="__remote__">Remote only</option>
-                {states.map((st) => (
+                {facets.states.map((st) => (
                   <option key={st} value={st}>
                     {st}
                   </option>
@@ -730,6 +911,30 @@ export function BrowseListings({
                 className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
               >
                 {FRESHNESS_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="sort-select"
+                className="mb-1 block text-xs font-medium text-slate-600"
+              >
+                Sort by
+              </label>
+              <select
+                id="sort-select"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value as BrowseSort);
+                  setPage(1);
+                }}
+                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              >
+                {SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
@@ -785,7 +990,7 @@ export function BrowseListings({
                   }}
                   className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                 />
-                Paid only (hide unpaid)
+                Paid only
               </label>
 
               <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
@@ -802,22 +1007,31 @@ export function BrowseListings({
               </label>
             </div>
 
-            <div className="flex items-center gap-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2.5 text-sm">
               <span className="text-slate-600">
                 Showing{" "}
                 <strong className="font-semibold text-slate-900">
-                  {results.length}
+                  {totalCount}
                 </strong>{" "}
-                of {initialListings.length}
+                of {facets.totalAll}
               </span>
               {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Reset
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                  >
+                    Copy link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Reset
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -827,7 +1041,7 @@ export function BrowseListings({
           {prefs ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                Showing <strong>{results.length}</strong> ranked matches based on
+                Showing <strong>{totalCount}</strong> ranked matches based on
                 your saved preferences.
               </span>
               <Link href="/settings" className="font-medium underline">
@@ -849,8 +1063,13 @@ export function BrowseListings({
       )}
 
       {/* Results list */}
-      <div className="mt-6 space-y-4">
-        {pageItems.length === 0 ? (
+      <div className={`mt-6 space-y-4 transition-opacity ${isBusy ? "opacity-60" : "opacity-100"}`}>
+        {isBusy && displayItems.length === 0 ? (
+          <div className="space-y-4">
+            <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />
+            <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />
+          </div>
+        ) : displayItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
             <p className="text-base font-medium text-slate-900">
               {tab === "matches"
@@ -859,12 +1078,12 @@ export function BrowseListings({
             </p>
             <p className="mt-1 text-sm text-slate-600">
               {tab === "matches"
-                ? "Try broadening your saved keywords or states in Preferences."
+                ? "Try broadening your saved keywords, branches, or states in Preferences."
                 : "Try clearing a filter or loosening your search words."}
             </p>
           </div>
         ) : (
-          pageItems.map(({ listing, score }) => (
+          displayItems.map(({ listing, score }) => (
             <ListingCard
               key={listing.id}
               listing={listing}
@@ -891,7 +1110,7 @@ export function BrowseListings({
         >
           <button
             type="button"
-            disabled={safePage <= 1}
+            disabled={safePage <= 1 || isBusy}
             onClick={() => {
               setPage((p) => Math.max(1, p - 1));
               window.scrollTo({ top: 0, behavior: "smooth" });
@@ -908,7 +1127,7 @@ export function BrowseListings({
 
           <button
             type="button"
-            disabled={safePage >= totalPages}
+            disabled={safePage >= totalPages || isBusy}
             onClick={() => {
               setPage((p) => Math.min(totalPages, p + 1));
               window.scrollTo({ top: 0, behavior: "smooth" });

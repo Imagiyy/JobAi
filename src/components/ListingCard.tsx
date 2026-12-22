@@ -144,6 +144,15 @@ export function ListingCard({
                 {domainLabel}
               </span>
             )}
+            {listing.branches && listing.branches.length > 0 &&
+              listing.branches.slice(0, 3).map((br) => (
+                <span
+                  key={br}
+                  className="rounded-full bg-cyan-50 px-2 py-0.5 text-[11px] font-medium text-cyan-800 ring-1 ring-cyan-200"
+                >
+                  {br}
+                </span>
+              ))}
             {listing.work_mode === "remote" && (
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
                 Remote

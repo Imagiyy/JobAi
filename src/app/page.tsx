@@ -2,14 +2,21 @@ import { Suspense } from "react";
 import { BrowseListings } from "@/components/BrowseListings";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WorkspaceHeader } from "@/components/WorkspaceHeader";
-import { getActiveListings } from "@/lib/listingsQuery";
+import { filterAndSortListings } from "@/lib/browseEngine";
+import { getIndexedCatalog } from "@/lib/listingsQuery";
 
 async function ListingsSection() {
-  const { listings, fetchedAtMs, errorMessage } = await getActiveListings();
+  const { indexed, facets, fetchedAtMs, errorMessage } = await getIndexedCatalog();
+  const initialPage = filterAndSortListings(
+    indexed,
+    facets,
+    { page: 1, pageSize: 20, sort: "newest" },
+    fetchedAtMs
+  );
+
   return (
     <BrowseListings
-      initialListings={listings}
-      fetchedAtMs={fetchedAtMs}
+      initialPage={initialPage}
       errorMessage={errorMessage}
     />
   );

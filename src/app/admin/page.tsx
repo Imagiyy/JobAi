@@ -69,10 +69,38 @@ interface SubmissionTicket {
   created_at: string;
 }
 
+interface ManagedListingRow {
+  id: string;
+  source_id: string;
+  listing_origin: string;
+  title: string;
+  company_name: string;
+  apply_url: string;
+  summary_plain: string;
+  employment_type: string;
+  work_mode: string;
+  experience_level: string;
+  field: string | null;
+  industry: string | null;
+  city: string | null;
+  state: string | null;
+  pay_min: number | null;
+  pay_max: number | null;
+  pay_period: string | null;
+  is_unpaid: boolean;
+  is_gov_psu: boolean;
+  passout_years?: number[];
+  gov_meta: Record<string, unknown> | null;
+  deadline: string | null;
+  status: string;
+  scam_flag: boolean;
+  updated_at: string;
+}
+
 export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [tab, setTab] = useState<"tickets" | "curate" | "reports" | "health">("tickets");
+  const [tab, setTab] = useState<"tickets" | "curate" | "manage" | "reports" | "health">("tickets");
   const [msg, setMsg] = useState<string | null>(null);
 
   const [tickets, setTickets] = useState<SubmissionTicket[]>([]);
@@ -80,6 +108,12 @@ export default function AdminPage() {
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [runs, setRuns] = useState<SyncRunRow[]>([]);
   const [sources, setSources] = useState<SourceRow[]>([]);
+  const [managedRows, setManagedRows] = useState<ManagedListingRow[]>([]);
+  const [manageQuery, setManageQuery] = useState("");
+  const [manageStatus, setManageStatus] = useState<"all" | "active" | "expired" | "hidden">("active");
+  const [manageOrigin, setManageOrigin] = useState<"all" | "curated" | "community_submission" | "feed">("curated");
+  const [editingListing, setEditingListing] = useState<ManagedListingRow | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Quick curation form for Gov/PSU & local non-tech internships.
   const [title, setTitle] = useState("");
@@ -142,6 +176,103 @@ export default function AdminPage() {
     setReports((repRes.data ?? []) as unknown as ReportRow[]);
     setRuns((runRes.data ?? []) as SyncRunRow[]);
     setSources((srcRes.data ?? []) as SourceRow[]);
+  }
+
+  async function loadManagedListings(
+    statusFilter = manageStatus,
+    originFilter = manageOrigin,
+    searchText = manageQuery
+  ) {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    let q = supabase
+      .from("listings")
+      .select(
+        "id, source_id, listing_origin, title, company_name, apply_url, summary_plain, employment_type, work_mode, experience_level, field, industry, city, state, pay_min, pay_max, pay_period, is_unpaid, is_gov_psu, passout_years, gov_meta, deadline, status, scam_flag, updated_at"
+      )
+      .order("updated_at", { ascending: false })
+      .limit(60);
+    if (statusFilter !== "all") q = q.eq("status", statusFilter);
+    if (originFilter !== "all") q = q.eq("listing_origin", originFilter);
+    const trimmed = searchText.trim();
+    if (trimmed) {
+      q = q.or(`title.ilike.%${trimmed}%,company_name.ilike.%${trimmed}%`);
+    }
+    const { data, error } = await q;
+    if (error) {
+      setMsg(`Could not load listings: ${error.message}`);
+      return;
+    }
+    setManagedRows((data ?? []) as unknown as ManagedListingRow[]);
+  }
+
+  async function updateListingStatus(
+    id: string,
+    nextStatus: "active" | "expired" | "hidden"
+  ) {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    const patch =
+      nextStatus === "active"
+        ? { status: "active", scam_flag: false, scam_reason: null }
+        : { status: nextStatus };
+    const { error } = await supabase.from("listings").update(patch).eq("id", id);
+    setMsg(error ? `Status update failed: ${error.message}` : `Listing marked ${nextStatus}.`);
+    await loadManagedListings();
+  }
+
+  async function deleteListingRow(id: string, rowTitle: string) {
+    if (!window.confirm(`Permanently delete "${rowTitle}"? This cannot be undone.`)) {
+      return;
+    }
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    const { error } = await supabase.from("listings").delete().eq("id", id);
+    setMsg(error ? `Delete failed: ${error.message}` : "Listing permanently deleted.");
+    await loadManagedListings();
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingListing) return;
+    if (!isSafeHttpUrl(editingListing.apply_url)) {
+      setMsg("Please enter a valid http:// or https:// URL.");
+      return;
+    }
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    setSavingEdit(true);
+    const { error } = await supabase
+      .from("listings")
+      .update({
+        title: editingListing.title.trim(),
+        company_name: editingListing.company_name.trim(),
+        apply_url: editingListing.apply_url.trim(),
+        summary_plain: editingListing.summary_plain
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 500),
+        employment_type: editingListing.employment_type,
+        work_mode: editingListing.work_mode,
+        experience_level: editingListing.experience_level,
+        field: editingListing.field?.trim() || null,
+        industry: editingListing.industry?.trim() || null,
+        city: editingListing.city?.trim() || null,
+        state: editingListing.state?.trim() || null,
+        deadline: editingListing.deadline || null,
+        is_unpaid: editingListing.is_unpaid,
+        is_gov_psu: editingListing.is_gov_psu,
+      })
+      .eq("id", editingListing.id);
+    setSavingEdit(false);
+    if (error) {
+      setMsg(`Update failed: ${error.message}`);
+      return;
+    }
+    setEditingListing(null);
+    setMsg("Listing updated!");
+    await loadManagedListings();
   }
 
   useEffect(() => {
@@ -481,6 +612,20 @@ export default function AdminPage() {
                 }`}
               >
                 Add Gov/PSU / Internship
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("manage");
+                  loadManagedListings();
+                }}
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${
+                  tab === "manage"
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200"
+                }`}
+              >
+                Manage Listings
               </button>
               <button
                 type="button"
@@ -849,6 +994,248 @@ export default function AdminPage() {
                   {submitting ? "Publishing…" : "Publish curated listing"}
                 </button>
               </form>
+            )}
+
+            {tab === "manage" && (
+              <div className="mt-6 space-y-4">
+                <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                  <label className="flex-1 text-xs font-medium text-slate-700 min-w-[200px]">
+                    Search title or company
+                    <input
+                      type="search"
+                      value={manageQuery}
+                      onChange={(e) => setManageQuery(e.target.value)}
+                      placeholder="e.g. DRDO, UPSC, Bosch…"
+                      className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Status
+                    <select
+                      value={manageStatus}
+                      onChange={(e) => {
+                        const v = e.target.value as "all" | "active" | "expired" | "hidden";
+                        setManageStatus(v);
+                        loadManagedListings(v, manageOrigin, manageQuery);
+                      }}
+                      className="mt-1 block min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                    >
+                      <option value="active">Active</option>
+                      <option value="expired">Expired</option>
+                      <option value="hidden">Hidden</option>
+                      <option value="all">All</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium text-slate-700">
+                    Origin
+                    <select
+                      value={manageOrigin}
+                      onChange={(e) => {
+                        const v = e.target.value as "all" | "curated" | "community_submission" | "feed";
+                        setManageOrigin(v);
+                        loadManagedListings(manageStatus, v, manageQuery);
+                      }}
+                      className="mt-1 block min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                    >
+                      <option value="curated">Curated (Gov/PSU)</option>
+                      <option value="community_submission">Community</option>
+                      <option value="feed">Feed</option>
+                      <option value="all">All origins</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => loadManagedListings(manageStatus, manageOrigin, manageQuery)}
+                    className="min-h-[38px] rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                  >
+                    Search
+                  </button>
+                </div>
+
+                {editingListing && (
+                  <form
+                    onSubmit={handleSaveEdit}
+                    className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-5"
+                  >
+                    <h2 className="text-sm font-semibold text-indigo-950">
+                      Edit listing
+                    </h2>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <input
+                        required
+                        value={editingListing.title}
+                        onChange={(e) =>
+                          setEditingListing({ ...editingListing, title: e.target.value })
+                        }
+                        placeholder="Title"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                      <input
+                        required
+                        value={editingListing.company_name}
+                        onChange={(e) =>
+                          setEditingListing({
+                            ...editingListing,
+                            company_name: e.target.value,
+                          })
+                        }
+                        placeholder="Company / Organization"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <input
+                      required
+                      type="url"
+                      value={editingListing.apply_url}
+                      onChange={(e) =>
+                        setEditingListing({ ...editingListing, apply_url: e.target.value })
+                      }
+                      placeholder="https://..."
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      value={editingListing.summary_plain}
+                      onChange={(e) =>
+                        setEditingListing({
+                          ...editingListing,
+                          summary_plain: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                    <div className="grid gap-3 sm:grid-cols-4">
+                      <input
+                        value={editingListing.city ?? ""}
+                        onChange={(e) =>
+                          setEditingListing({ ...editingListing, city: e.target.value })
+                        }
+                        placeholder="City"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                      <input
+                        value={editingListing.state ?? ""}
+                        onChange={(e) =>
+                          setEditingListing({ ...editingListing, state: e.target.value })
+                        }
+                        placeholder="State"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                      <input
+                        value={editingListing.field ?? ""}
+                        onChange={(e) =>
+                          setEditingListing({ ...editingListing, field: e.target.value })
+                        }
+                        placeholder="Field"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="date"
+                        value={editingListing.deadline ?? ""}
+                        onChange={(e) =>
+                          setEditingListing({
+                            ...editingListing,
+                            deadline: e.target.value || null,
+                          })
+                        }
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="submit"
+                        disabled={savingEdit}
+                        className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
+                      >
+                        {savingEdit ? "Saving…" : "Save changes"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingListing(null)}
+                        className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="space-y-2.5">
+                  {managedRows.length === 0 ? (
+                    <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+                      No listings match this filter.
+                    </p>
+                  ) : (
+                    managedRows.map((row) => (
+                      <div
+                        key={row.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                row.status === "active"
+                                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                  : row.status === "hidden"
+                                    ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                                    : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"
+                              }`}
+                            >
+                              {row.status}
+                            </span>
+                            <span className="text-xs text-slate-500">
+                              {row.source_id} · {row.listing_origin}
+                              {row.deadline ? ` · deadline ${row.deadline}` : ""}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm font-semibold text-slate-900">
+                            {row.title}
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            {row.company_name}
+                            {row.city ? ` • ${row.city}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingListing(row)}
+                            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            Edit
+                          </button>
+                          {row.status === "active" ? (
+                            <button
+                              type="button"
+                              onClick={() => updateListingStatus(row.id, "expired")}
+                              className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
+                            >
+                              Expire
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => updateListingStatus(row.id, "active")}
+                              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+                            >
+                              Restore
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => deleteListingRow(row.id, row.title)}
+                            className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             )}
 
             {tab === "reports" && (

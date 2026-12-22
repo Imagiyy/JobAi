@@ -12,10 +12,29 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
+  "https://jobai-india.vercel.app";
+
 export const metadata: Metadata = {
-  title: "JobAI India — Verified Jobs & Internships",
+  metadataBase: new URL(siteUrl),
+  title: "JobAI India — Verified Jobs, Internships & Gov/PSU Notices",
   description:
-    "Discover open internships, fresher roles, jobs, freelance work, and Gov/PSU opportunities across India matched to your preferences.",
+    "Discover open internships, fresher roles, electrical, embedded, VLSI, software jobs, freelance work, and official Gov/PSU opportunities across India.",
+  openGraph: {
+    title: "JobAI India — Verified Jobs & Internships",
+    description:
+      "Permitted company boards, remote feeds, and official Gov/PSU notices across India — filter by domain, branch, batch year, and experience.",
+    type: "website",
+    locale: "en_IN",
+    siteName: "JobAI India",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "JobAI India — Verified Jobs & Internships",
+    description:
+      "Filter legitimate internships, fresher roles, engineering openings, and official Gov/PSU notices across India.",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

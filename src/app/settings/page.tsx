@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WorkspaceHeader } from "@/components/WorkspaceHeader";
+import { ENGINEERING_BRANCHES } from "@/lib/fields";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import { EMPTY_PREFERENCES, type UserPreferences } from "@/types/user";
 
@@ -74,17 +75,34 @@ export default function SettingsPage() {
         return;
       }
 
-      const { data } = await supabase
+      let res = await supabase
         .from("user_preferences")
         .select(
-          "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
+          "include_keywords, exclude_keywords, preferred_fields, preferred_branches, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
         )
         .eq("user_id", uid)
         .maybeSingle();
 
+      // Zero-downtime fallback before migration 006 is applied.
+      if (res.error?.code === "42703") {
+        res = await supabase
+          .from("user_preferences")
+          .select(
+            "include_keywords, exclude_keywords, preferred_fields, preferred_types, preferred_work_modes, preferred_states, preferred_experience, preferred_passout_years, paid_only, include_not_disclosed_pay, gov_psu_preference"
+          )
+          .eq("user_id", uid)
+          .maybeSingle();
+      }
+      const data = res.data;
+
       if (data) {
-        const p = data as UserPreferences;
-        setPrefs(p);
+        const p = data as unknown as UserPreferences;
+        setPrefs({
+          ...EMPTY_PREFERENCES,
+          ...p,
+          preferred_branches: p.preferred_branches ?? [],
+          preferred_passout_years: p.preferred_passout_years ?? [],
+        });
         setIncludeText(p.include_keywords.join(", "));
         setExcludeText(p.exclude_keywords.join(", "));
         setStatesText(p.preferred_states.join(", "));
@@ -114,10 +132,19 @@ export default function SettingsPage() {
         .map(Number)
         .filter((n) => Number.isInteger(n) && n >= 2018 && n <= 2031),
     };
-    const { error } = await supabase.from("user_preferences").upsert(
+    let { error } = await supabase.from("user_preferences").upsert(
       { user_id: userId, ...payload },
       { onConflict: "user_id" }
     );
+    if (error && (error.code === "PGRST204" || error.code === "42703") && /preferred_branches/i.test(error.message)) {
+      const legacyPayload = { ...payload };
+      delete legacyPayload.preferred_branches;
+      const retry = await supabase.from("user_preferences").upsert(
+        { user_id: userId, ...legacyPayload },
+        { onConflict: "user_id" }
+      );
+      error = retry.error;
+    }
     setSaving(false);
     setPrefs(payload);
     setStatusMsg(
@@ -241,6 +268,43 @@ export default function SettingsPage() {
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   Listings that don’t specify a batch year are still kept in My Matches.
+                </p>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-slate-800">
+                  Preferred engineering branches (optional)
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {ENGINEERING_BRANCHES.map((branch) => {
+                    const selected = prefs.preferred_branches ?? [];
+                    const active = selected.includes(branch);
+                    return (
+                      <button
+                        key={branch}
+                        type="button"
+                        onClick={() =>
+                          setPrefs((p) => ({
+                            ...p,
+                            preferred_branches: toggleItem(
+                              p.preferred_branches ?? [],
+                              branch
+                            ),
+                          }))
+                        }
+                        className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition ${
+                          active
+                            ? "bg-cyan-700 text-white ring-cyan-700"
+                            : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        {branch}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Roles without a detected branch tag remain included in My Matches.
                 </p>
               </div>
 
