@@ -174,7 +174,7 @@ as $$
   ),
   paged as (
     select f.*
-    from filtered f, params p, meta m
+    from filtered f
     order by
       case when p_sort = 'deadline' and f.deadline is not null then 0 when p_sort = 'deadline' then 1 else 0 end asc,
       case when p_sort = 'deadline' then f.deadline end asc nulls last,
@@ -196,12 +196,12 @@ as $$
       case when p_sort = 'pay_first' then coalesce(f.pay_max, f.pay_min, 0) end desc nulls last,
       case when p_sort = 'company_asc' then f.company_name end asc nulls last,
       case when p_sort = 'company_asc' then f.title end asc nulls last,
-      case when coalesce(p_sort, 'newest') = 'newest' then f.is_gov_psu end desc,
+      case when coalesce(p_sort, 'newest') = 'newest' then f.is_gov_psu end desc nulls last,
       f.posted_at desc nulls last,
       f.id asc
     limit (select lim from params)
     offset (
-      (least((select pg from params), greatest(1, ceil(m.total::numeric / (select lim from params))::int)) - 1)
+      (least((select pg from params), greatest(1, ceil((select total from meta)::numeric / (select lim from params))::int)) - 1)
       * (select lim from params)
     )
   )
