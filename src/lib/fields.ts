@@ -111,7 +111,7 @@ export function getCanonicalDomain(listing: ClassifiableListing): CanonicalDomai
 
   // 6. Software & CS / Enterprise IT / Cloud / Solutions
   if (
-    /\b(software|developer|sde|swe\b|backend|frontend|full[\s-]?stack|mobile|ios\b|android|devops|sre\b|cloud|kubernetes|k8s|platform engineer|infrastructure|qa\b|sdet|compiler|systems engineer|systems analyst|test automation|programming|site reliability|solutions? architect|technical architect|solution engineer|solutions? engineer|forward deployed|deployment engineer|eclipse|plugin|aem\b|sap\b|salesforce|sfdc|oracle|erp\b|crm\b|business systems|flasharray|api\b|microservices|java\b|python\b|golang|rust\b|react|typescript|database|postgres|sql\b|information technology|it systems|it specialist|verification engineer|automation test)\b/.test(
+    /\b(software|sw\b|developer|sde|swe\b|backend|frontend|full[\s-]?stack|mobile|ios\b|android|devops|sre\b|cloud|kubernetes|k8s|platform engineer|infrastructure|qa\b|sdet|compiler|systems engineer|systems analyst|test automation|programming|site reliability|solutions? architect|technical architect|solution engineer|solutions? engineer|forward deployed|deployment engineer|eclipse|plugin|aem\b|sap\b|salesforce|sfdc|oracle|erp\b|crm\b|business systems|flasharray|api\b|microservices|java\b|python\b|golang|rust\b|react|typescript|database|postgres|sql\b|information technology|it systems|it specialist|verification engineer|automation test)\b/.test(
       primary
     )
   ) {
@@ -120,7 +120,7 @@ export function getCanonicalDomain(listing: ClassifiableListing): CanonicalDomai
 
   // 7. Hardware / Mechanical / Industrial / Manufacturing / Civil
   if (
-    /\b(hardware|mechanical|cad\b|cae\b|thermal|structural|manufacturing|industrial engineer|industrial solutions|production|quality engineer|reliability|automotive|battery|aerospace|civil engineer|mechatronic|validation engineer|test engineer|lab technician|supplier quality|process planner|process specialist|process engineer|assembly|packaging|rexroth|hse\b|ehs\b|water\b|fpso|costing engineer|graduate engineering technician|automation engineer|tooling|cnc\b|materials|metallurg|piping|hvac|plant|maintenance|field engineer|technician|engineering manager|engineering lead)\b/.test(
+    /\b(hardware|hw\b|mechanical|cad\b|cae\b|thermal|structural|manufacturing|industrial engineer|industrial solutions|production|quality engineer|reliability|automotive|battery|aerospace|civil engineer|mechatronic|validation engineer|test engineer|lab technician|supplier quality|process planner|process specialist|process engineer|assembly|packaging|rexroth|hse\b|ehs\b|water\b|fpso|costing engineer|graduate engineering technician|automation engineer|tooling|cnc\b|materials|metallurg|piping|hvac|plant|maintenance|field engineer|technician|engineering manager|engineering lead)\b/.test(
       primary
     )
   ) {
@@ -173,7 +173,7 @@ export function getCanonicalDomain(listing: ClassifiableListing): CanonicalDomai
   }
 
   // Industry fallback for generic "Engineer" / "Architect" / "Associate" titles.
-  if (/\b(engineer|architect|verification|testing|test|system|systems|research)\b/.test(title)) {
+  if (/\b(engineer|engineering|architect|verification|testing|test|system|systems|research)\b/.test(title)) {
     if (/semiconductor|vlsi|silicon|chip|eda|fpga/.test(industry)) return "Semiconductor & VLSI";
     if (/embedded|robotics|drone|autosar/.test(industry)) return "Embedded & Firmware";
     if (/electrical|power|energy|instrumentation/.test(industry)) return "Electrical & Electronics";

@@ -11,6 +11,8 @@ const ATS_SOURCES = new Set([
   "smartrecruiters",
   "workable",
   "workday",
+  "eightfold",
+  "oracle_hcm",
 ]);
 
 function chunk<T>(items: T[], size: number): T[][] {

@@ -419,14 +419,16 @@ export function inferEmploymentType(
   rawType?: string | null,
   summary?: string | null
 ): EmploymentType {
-  const titleLower = title.toLowerCase();
-  const titleAndType = `${title} ${rawType ?? ""}`.toLowerCase();
-  const text = `${titleAndType} ${summary ?? ""}`.toLowerCase();
+  // Replace underscores so titles like "Interim Engineering Intern_2027_HW" match \b boundaries.
+  const norm = (s: string) => s.replace(/[_]+/g, " ").toLowerCase();
+  const titleLower = norm(title);
+  const titleAndType = norm(`${title} ${rawType ?? ""}`);
+  const text = norm(`${titleAndType} ${summary ?? ""}`);
 
-  if (/\bapprentice(ship)?\b/.test(titleAndType)) return "apprenticeship";
+  if (/\bapprentice(ship|s)?\b/.test(titleAndType)) return "apprenticeship";
 
   if (
-    /\bgraduate\s+(engineer\s+)?trainee\b|\bmanagement\s+trainee\b|\bg\.e\.t\.?\b|\bnew\s+(college\s+)?grad(uate)?\b|\buniversity\s+grad(uate)?\b/.test(
+    /\bgraduate\s+(engineer(ing)?\s+)?trainee\b|\byoung\s+graduate\s+trainee\b|\bengineer(ing)?\s+trainee\b|\bexecutive\s+trainee\b|\bmanagement\s+trainee\b|\bg\.e\.t\.?\b|\bpget\b|\bnew\s+(college\s+)?grad(uate)?\b|\buniversity\s+grad(uate)?\b/.test(
       titleAndType
     )
   ) {
@@ -441,7 +443,7 @@ export function inferEmploymentType(
 
   if (!isTrainingMgmtRole) {
     if (
-      /\bintern(ship|ships)?\b|\bco[\s-]?op\b|\bworking\s+student\b|\bstudent\s+trainee\b|\btrainee\b/.test(
+      /\bintern(ship|ships|s)?\b|\bco[\s-]?op\b|\bworking\s+student\b|\bstudent\s+trainee\b|\btrainee\b/.test(
         titleAndType
       )
     ) {
@@ -481,14 +483,15 @@ export function inferExperienceLevel(
   title: string,
   summary?: string | null
 ): ExperienceLevel {
-  const text = `${title} ${summary ?? ""}`.toLowerCase();
-  const t = title.toLowerCase();
+  const norm = (s: string) => s.replace(/[_]+/g, " ").toLowerCase();
+  const text = norm(`${title} ${summary ?? ""}`);
+  const t = norm(title);
 
-  if (/\bintern(ship)?\b|\bco[\s-]?op\b|\bworking\s+student\b|\bstudent\b/.test(t)) {
+  if (/\bintern(ship|ships|s)?\b|\bco[\s-]?op\b|\bworking\s+student\b|\bstudent\b/.test(t)) {
     return "student";
   }
   if (
-    /\bfresher\b|\bentry[\s-]?level\b|\bgraduate\s+(engineer\s+)?trainee\b|\bnew\s+(college\s+)?grad(uate)?\b|\bearly\s+career\b|\bapprentice(ship)?\b|\b0[\s-]*[-–to]+[\s-]*[12]\s*(yrs?|years?)\b/.test(
+    /\bfresher\b|\bentry[\s-]?level\b|\b(young\s+)?graduate\s+(engineer(ing)?\s+)?trainee\b|\bengineer(ing)?\s+trainee\b|\bexecutive\s+trainee\b|\bnew\s+(college\s+)?grad(uate)?\b|\bearly\s+career\b|\bapprentice(ship|s)?\b|\b0[\s-]*[-–to]+[\s-]*[12]\s*(yrs?|years?)\b/.test(
       text
     )
   ) {
@@ -595,7 +598,7 @@ export function inferFieldFromTitle(
   if (existingField && existingField.trim() && existingField.trim().toLowerCase() !== "other") {
     return existingField.trim();
   }
-  const text = `${title} ${summary}`.toLowerCase();
+  const text = `${title} ${summary}`.replace(/[_]+/g, " ").toLowerCase();
 
   if (
     /\b(vlsi|rtl|fpga|asic|soc|verilog|systemverilog|uvm|dft|physical design|floorplan|sta|synthesis|silicon|semiconductor|chip|cmos|serdes|ddr|pcie|eda|lithography|photomask|post-silicon)\b/.test(

@@ -1,11 +1,13 @@
 import { syncConnectorResultToSupabase } from "./dbSync";
 import { loadEnvLocalIfPresent } from "./env";
 import { ashbyConnector } from "./sources/ashby";
+import { eightfoldConnector } from "./sources/eightfold";
 import { greenhouseConnector } from "./sources/greenhouse";
 import { himalayasConnector } from "./sources/himalayas";
 import { jobicyConnector } from "./sources/jobicy";
 import { joobleConnector } from "./sources/jooble";
 import { leverConnector } from "./sources/lever";
+import { oracleHcmConnector } from "./sources/oracle_hcm";
 import { remoteOkConnector } from "./sources/remoteok";
 import { remotiveConnector } from "./sources/remotive";
 import { smartRecruitersConnector } from "./sources/smartrecruiters";
@@ -21,6 +23,8 @@ const CONNECTORS: Record<string, SourceConnector> = {
   smartrecruiters: smartRecruitersConnector,
   workable: workableConnector,
   workday: workdayConnector,
+  eightfold: eightfoldConnector,
+  oracle_hcm: oracleHcmConnector,
   himalayas: himalayasConnector,
   jobicy: jobicyConnector,
   remoteok: remoteOkConnector,

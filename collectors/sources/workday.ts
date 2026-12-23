@@ -44,9 +44,22 @@ interface WorkdayPosting {
   bulletFields?: string[];
 }
 
+interface WorkdayFacetValue {
+  descriptor?: string;
+  id?: string;
+  count?: number;
+}
+
+interface WorkdayFacet {
+  facetParameter?: string;
+  descriptor?: string;
+  values?: WorkdayFacetValue[];
+}
+
 interface WorkdayListResponse {
   total?: number;
   jobPostings?: WorkdayPosting[];
+  facets?: WorkdayFacet[];
 }
 
 interface WorkdayDetailResponse {
@@ -64,6 +77,9 @@ interface WorkdayDetailResponse {
 
 const STUDENT_PRIORITY_RE =
   /\b(intern|internship|co-?op|apprentice|graduate(\s+engineer|\s+trainee)?|new\s+(college\s+)?grad|university\s+grad|entry[\s-]?level|fresher|trainee|early\s+career|campus|student|junior|0[\s-]*[-–to]+[\s-]*[12]\s*(?:yrs?|years?))\b/i;
+
+const STUDENT_FACET_VALUE_RE =
+  /\b(intern|internship|co-?op|apprentice|trainee|student|univ(?:ersity)?\s+employ|campus|early\s+career|graduate)\b/i;
 
 function loadWorkdaySeeds(): WorkdaySeed[] {
   const seedPath = path.resolve(process.cwd(), "collectors/seeds/companies.json");
@@ -102,6 +118,8 @@ export const workdayConnector: SourceConnector = {
       const collectedForCompany: WorkdayPosting[] = [];
 
       const queries = seed.fetchInternQuery ? ["India intern", "India"] : ["India"];
+      const studentFacetRequests: Array<{ param: string; valueId: string; label: string }> = [];
+      let facetsInspected = false;
 
       for (const searchText of queries) {
         const qMaxPages = searchText === "India intern" ? 2 : pageLimit;
@@ -125,6 +143,29 @@ export const workdayConnector: SourceConnector = {
               2
             );
 
+            // Inspect workerSubType / jobFamilyGroup facets on page 0 to catch hidden intern/apprentice/trainee roles.
+            if (!facetsInspected && page === 0 && Array.isArray(data.facets)) {
+              facetsInspected = true;
+              for (const facet of data.facets) {
+                const param = facet.facetParameter ?? "";
+                if (param !== "workerSubType" && param !== "jobFamilyGroup") continue;
+                for (const val of facet.values ?? []) {
+                  if (
+                    val.id &&
+                    val.descriptor &&
+                    STUDENT_FACET_VALUE_RE.test(val.descriptor) &&
+                    studentFacetRequests.length < 4
+                  ) {
+                    studentFacetRequests.push({
+                      param,
+                      valueId: val.id,
+                      label: val.descriptor,
+                    });
+                  }
+                }
+              }
+            }
+
             const jobs = Array.isArray(data.jobPostings) ? data.jobPostings : [];
             fetchedCount += jobs.length;
 
@@ -146,8 +187,44 @@ export const workdayConnector: SourceConnector = {
         }
       }
 
+      // Targeted facet fetch catches interns/apprentices/trainees sitting beyond pageLimit.
+      for (const reqFacet of studentFacetRequests) {
+        await sleep(500);
+        try {
+          const data = await fetchJsonWithTimeout<WorkdayListResponse>(
+            listEndpoint,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                limit: pageSize,
+                offset: 0,
+                searchText: "India",
+                appliedFacets: { [reqFacet.param]: [reqFacet.valueId] },
+              }),
+            },
+            15000,
+            2
+          );
+          const jobs = Array.isArray(data.jobPostings) ? data.jobPostings : [];
+          fetchedCount += jobs.length;
+          for (const job of jobs) {
+            const extPath = job.externalPath ?? "";
+            if (!extPath || seenPaths.has(extPath)) continue;
+            seenPaths.add(extPath);
+            collectedForCompany.push(job);
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          warnings.push(
+            `workday:${seed.tenant} (facet:${reqFacet.label}) failed — ${msg}`
+          );
+        }
+      }
+
       let detailFetchesUsed = 0;
-      const MAX_DETAIL_PER_COMPANY = 15;
+      const MAX_DETAIL_PER_COMPANY = 25;
+      let companyKept = 0;
 
       for (const job of collectedForCompany) {
         const title = (job.title ?? "").trim();
@@ -277,7 +354,9 @@ export const workdayConnector: SourceConnector = {
           ),
           listing_origin: "feed",
         });
+        companyKept++;
       }
+      console.log(`  [workday] ${seed.companyName}: kept=${companyKept}, facets=${studentFacetRequests.length}, details=${detailFetchesUsed}`);
     }
 
     return {

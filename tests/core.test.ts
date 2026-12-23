@@ -94,12 +94,17 @@ test("inferEmploymentType avoids 'get' and training-manager false positives", ()
     "full_time"
   );
   assert.equal(inferEmploymentType("Embedded Systems Intern"), "internship");
+  assert.equal(inferEmploymentType("Interim Engineering Intern_2027_HW"), "internship");
+  assert.equal(inferEmploymentType("Operational Specialist - Young Graduate Trainee"), "graduate_trainee");
+  assert.equal(inferEmploymentType("BHEL Engineer Trainee - Electrical"), "graduate_trainee");
   assert.equal(inferEmploymentType("Graduate Apprentice Trainee"), "apprenticeship");
 });
 
 test("inferExperienceLevel and inferIsUnpaid handle common edge cases", () => {
   assert.equal(inferExperienceLevel("Embedded Firmware Intern"), "student");
+  assert.equal(inferExperienceLevel("Interim Engineering Intern_2027_SW"), "student");
   assert.equal(inferExperienceLevel("Graduate Engineer Trainee"), "fresher");
+  assert.equal(inferExperienceLevel("Operational Specialist - Young Graduate Trainee"), "fresher");
   assert.equal(inferExperienceLevel("Senior SoC Architect"), "senior");
   assert.equal(inferIsUnpaid("Unpaid summer internship"), true);
   assert.equal(inferIsUnpaid("This is not an unpaid role"), false);
@@ -179,6 +184,14 @@ test("getCanonicalDomain and extractBranches classify core engineering roles", (
   assert.equal(
     getCanonicalDomain({ title: "Senior Lead Digital Verification CAD Flow Engineer" }),
     "Semiconductor & VLSI"
+  );
+  assert.equal(
+    getCanonicalDomain({ title: "Interim Engineering Intern_2027_HW" }),
+    "Hardware & Mechanical"
+  );
+  assert.equal(
+    getCanonicalDomain({ title: "Interim Engineering Intern_2027_SW" }),
+    "Software & CS"
   );
   assert.deepEqual(
     extractBranches("Senior Lead Digital Verification CAD Flow Engineer", ""),
