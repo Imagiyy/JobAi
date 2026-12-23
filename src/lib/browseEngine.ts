@@ -25,14 +25,14 @@ export interface IndexedListing {
 export interface BrowseFilterParams {
   q?: string;
   exclude?: string;
-  employmentType?: string;
-  domain?: string;
-  branch?: string;
-  experience?: string;
-  workMode?: string;
-  state?: string;
+  employmentTypes?: string[];
+  domains?: string[];
+  branches?: string[];
+  experiences?: string[];
+  workModes?: string[];
+  states?: string[];
   freshnessDays?: string;
-  passoutYear?: string;
+  passoutYears?: number[];
   includeUnlistedBatch?: boolean;
   paidOnly?: boolean;
   govOnly?: boolean;
@@ -157,14 +157,17 @@ export function filterAndSortListings(
     .split(",")
     .map((w) => w.trim().toLowerCase())
     .filter(Boolean);
-  const employmentType = params.employmentType || "all";
-  const domain = params.domain || "all";
-  const branch = params.branch || "all";
-  const experience = params.experience || "all";
-  const workMode = params.workMode || "all";
-  const state = params.state || "all";
+  const employmentTypes = (params.employmentTypes ?? []).filter((v) => v && v !== "all");
+  const domains = (params.domains ?? []).filter((v) => v && v !== "all");
+  const branches = (params.branches ?? []).filter((v) => v && v !== "all");
+  const experiences = (params.experiences ?? []).filter((v) => v && v !== "all");
+  const workModes = (params.workModes ?? []).filter((v) => v && v !== "all");
+  const states = (params.states ?? []).filter((v) => v && v !== "all");
+  const wantRemoteState = states.includes("__remote__");
+  const passoutYears = (params.passoutYears ?? []).filter(
+    (y) => Number.isInteger(y) && y >= 2018 && y <= 2031
+  );
   const freshnessDays = params.freshnessDays || "all";
-  const passoutYear = params.passoutYear || "all";
   const includeUnlistedBatch = params.includeUnlistedBatch !== false;
   const paidOnly = Boolean(params.paidOnly);
   const govOnly = Boolean(params.govOnly);
@@ -174,33 +177,40 @@ export function filterAndSortListings(
     freshnessDays === "all" || !/^\d+$/.test(freshnessDays)
       ? null
       : Number(freshnessDays) * 24 * 60 * 60 * 1000;
-  const batchNum =
-    passoutYear !== "all" && /^\d{4}$/.test(passoutYear)
-      ? Number(passoutYear)
-      : null;
 
   const filtered = indexed.filter((item) => {
     const l = item.listing;
     if (params.hiddenIds?.has(l.id)) return false;
-    if (employmentType !== "all" && l.employment_type !== employmentType) {
+    if (
+      employmentTypes.length > 0 &&
+      !employmentTypes.includes(l.employment_type)
+    ) {
       return false;
     }
-    if (domain !== "all" && item.domain !== domain) return false;
-    if (branch !== "all" && !item.branches.includes(branch)) return false;
-    if (experience !== "all" && l.experience_level !== experience) return false;
-    if (workMode !== "all" && l.work_mode !== workMode) return false;
-    if (state === "__remote__" && l.work_mode !== "remote") return false;
-    if (state !== "all" && state !== "__remote__" && l.state !== state) {
+    if (domains.length > 0 && !domains.includes(item.domain)) return false;
+    if (
+      branches.length > 0 &&
+      !branches.some((b) => item.branches.includes(b))
+    ) {
       return false;
+    }
+    if (experiences.length > 0 && !experiences.includes(l.experience_level)) {
+      return false;
+    }
+    if (workModes.length > 0 && !workModes.includes(l.work_mode)) return false;
+    if (states.length > 0) {
+      const matchedRemote = wantRemoteState && l.work_mode === "remote";
+      const matchedState = l.state !== null && states.includes(l.state);
+      if (!matchedRemote && !matchedState) return false;
     }
     if (paidOnly && l.is_unpaid) return false;
     if (govOnly && !l.is_gov_psu) return false;
 
-    if (batchNum !== null) {
+    if (passoutYears.length > 0) {
       const years = l.passout_years ?? [];
       if (years.length === 0) {
         if (!includeUnlistedBatch) return false;
-      } else if (!years.includes(batchNum)) {
+      } else if (!years.some((y) => passoutYears.includes(y))) {
         return false;
       }
     }
@@ -252,7 +262,6 @@ export function filterAndSortListings(
         a.listing.title.localeCompare(b.listing.title)
     );
   }
-  // "newest" preserves getActiveListings() ordering (Gov/PSU pinned first, then posted_at DESC).
 
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));

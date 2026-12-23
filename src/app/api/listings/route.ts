@@ -10,6 +10,17 @@ const VALID_SORTS = new Set<BrowseSort>([
   "company_asc",
 ]);
 
+function readMultiParam(sp: URLSearchParams, key: string, max = 30): string[] {
+  return Array.from(
+    new Set(
+      sp
+        .getAll(key)
+        .map((v) => v.trim())
+        .filter((v) => v && v !== "all")
+    )
+  ).slice(0, max);
+}
+
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const sortRaw = (sp.get("sort") ?? "newest") as BrowseSort;
@@ -29,17 +40,21 @@ export async function GET(request: NextRequest) {
   const pageNum = Number.parseInt(sp.get("page") ?? "1", 10);
   const pageSizeNum = Number.parseInt(sp.get("pageSize") ?? "20", 10);
 
+  const passoutYears = readMultiParam(sp, "batch", 12)
+    .map((s) => Number.parseInt(s, 10))
+    .filter((n) => Number.isInteger(n) && n >= 2018 && n <= 2031);
+
   const { result, errorMessage } = await queryBrowsePage({
     q: (sp.get("q") ?? "").slice(0, 120),
     exclude: (sp.get("exclude") ?? "").slice(0, 200),
-    employmentType: sp.get("type") ?? "all",
-    domain: sp.get("domain") ?? "all",
-    branch: sp.get("branch") ?? "all",
-    experience: sp.get("exp") ?? "all",
-    workMode: sp.get("mode") ?? "all",
-    state: sp.get("state") ?? "all",
+    employmentTypes: readMultiParam(sp, "type", 12),
+    domains: readMultiParam(sp, "domain", 20),
+    branches: readMultiParam(sp, "branch", 15),
+    experiences: readMultiParam(sp, "exp", 8),
+    workModes: readMultiParam(sp, "mode", 6),
+    states: readMultiParam(sp, "state", 35),
     freshnessDays: sp.get("fresh") ?? "all",
-    passoutYear: sp.get("batch") ?? "all",
+    passoutYears,
     includeUnlistedBatch: sp.get("unlisted") !== "0",
     paidOnly: sp.get("paid") === "1",
     govOnly: sp.get("gov") === "1",

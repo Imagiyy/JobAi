@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ListingCard } from "@/components/ListingCard";
+import {
+  MultiSelectDropdown,
+  type MultiSelectOption,
+} from "@/components/MultiSelectDropdown";
 import type { BrowsePageResult, BrowseSort } from "@/lib/browseEngine";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import type { PublicListing } from "@/types/listing";
@@ -13,8 +17,7 @@ import type {
   UserPreferences,
 } from "@/types/user";
 
-const EMPLOYMENT_OPTIONS = [
-  { value: "all", label: "All types" },
+const EMPLOYMENT_OPTIONS: MultiSelectOption[] = [
   { value: "internship", label: "Internship" },
   { value: "full_time", label: "Full-time" },
   { value: "part_time", label: "Part-time" },
@@ -25,8 +28,7 @@ const EMPLOYMENT_OPTIONS = [
   { value: "gov_psu", label: "Gov / PSU" },
 ];
 
-const WORK_MODE_OPTIONS = [
-  { value: "all", label: "All work modes" },
+const WORK_MODE_OPTIONS: MultiSelectOption[] = [
   { value: "remote", label: "Remote" },
   { value: "hybrid", label: "Hybrid" },
   { value: "onsite", label: "On-site" },
@@ -40,8 +42,7 @@ const FRESHNESS_OPTIONS = [
   { value: "30", label: "Last 30 days" },
 ];
 
-const EXPERIENCE_OPTIONS = [
-  { value: "all", label: "All experience" },
+const EXPERIENCE_OPTIONS: MultiSelectOption[] = [
   { value: "student", label: "Student / Intern" },
   { value: "fresher", label: "Fresher (0–1 yr)" },
   { value: "junior", label: "Junior (1–3 yrs)" },
@@ -57,11 +58,33 @@ const SORT_OPTIONS: Array<{ value: BrowseSort; label: string }> = [
   { value: "company_asc", label: "Company A–Z" },
 ];
 
-const PASSOUT_YEAR_OPTIONS = ["2024", "2025", "2026", "2027", "2028", "2029"];
+const PASSOUT_YEAR_OPTIONS: MultiSelectOption[] = [
+  "2024",
+  "2025",
+  "2026",
+  "2027",
+  "2028",
+  "2029",
+].map((y) => ({ value: y, label: y }));
 
 interface MatchItem {
   listing: PublicListing;
   score: number;
+}
+
+function readCleanMultiParam(sp: URLSearchParams, key: string): string[] {
+  return Array.from(
+    new Set(
+      sp
+        .getAll(key)
+        .map((v) => v.trim())
+        .filter((v) => v && v !== "all")
+    )
+  );
+}
+
+function appendMultiParam(sp: URLSearchParams, key: string, values: string[]) {
+  for (const v of values) sp.append(key, v);
 }
 
 export function BrowseListings({
@@ -76,14 +99,14 @@ export function BrowseListings({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [exclude, setExclude] = useState("");
   const [debouncedExclude, setDebouncedExclude] = useState("");
-  const [employmentType, setEmploymentType] = useState("all");
-  const [domainFilter, setDomainFilter] = useState("all");
-  const [branchFilter, setBranchFilter] = useState("all");
-  const [experienceFilter, setExperienceFilter] = useState("all");
-  const [workMode, setWorkMode] = useState("all");
-  const [stateFilter, setStateFilter] = useState("all");
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+  const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
+  const [selectedExperiences, setSelectedExperiences] = useState<string[]>([]);
+  const [selectedWorkModes, setSelectedWorkModes] = useState<string[]>([]);
+  const [selectedStates, setSelectedStates] = useState<string[]>([]);
+  const [selectedPassoutYears, setSelectedPassoutYears] = useState<string[]>([]);
   const [freshnessDays, setFreshnessDays] = useState("all");
-  const [passoutYear, setPassoutYear] = useState("all");
   const [includeUnlistedBatch, setIncludeUnlistedBatch] = useState(true);
   const [paidOnly, setPaidOnly] = useState(false);
   const [govOnly, setGovOnly] = useState(false);
@@ -124,7 +147,7 @@ export function BrowseListings({
     return ids.join(",");
   }, [actionsMap]);
 
-  // Hydrate filters + banners from URL on first client render (keeps `/` statically prerendered).
+  // Hydrate filters + banners from URL once on mount (keeps `/` statically prerendered).
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     Promise.resolve().then(() => {
@@ -142,14 +165,14 @@ export function BrowseListings({
 
       const qVal = sp.get("q") ?? "";
       const exVal = sp.get("exclude") ?? "";
-      const typeVal = sp.get("type") ?? "all";
-      const domainVal = sp.get("domain") ?? "all";
-      const branchVal = sp.get("branch") ?? "all";
-      const expVal = sp.get("exp") ?? "all";
-      const modeVal = sp.get("mode") ?? "all";
-      const stateVal = sp.get("state") ?? "all";
+      const typesVal = readCleanMultiParam(sp, "type");
+      const domainsVal = readCleanMultiParam(sp, "domain");
+      const branchesVal = readCleanMultiParam(sp, "branch");
+      const expsVal = readCleanMultiParam(sp, "exp");
+      const modesVal = readCleanMultiParam(sp, "mode");
+      const statesVal = readCleanMultiParam(sp, "state");
+      const batchesVal = readCleanMultiParam(sp, "batch");
       const freshVal = sp.get("fresh") ?? "all";
-      const batchVal = sp.get("batch") ?? "all";
       const unlistedVal = sp.get("unlisted") !== "0";
       const paidVal = sp.get("paid") === "1";
       const govVal = sp.get("gov") === "1";
@@ -164,14 +187,14 @@ export function BrowseListings({
         setExclude(exVal);
         setDebouncedExclude(exVal);
       }
-      if (typeVal !== "all") setEmploymentType(typeVal);
-      if (domainVal !== "all") setDomainFilter(domainVal);
-      if (branchVal !== "all") setBranchFilter(branchVal);
-      if (expVal !== "all") setExperienceFilter(expVal);
-      if (modeVal !== "all") setWorkMode(modeVal);
-      if (stateVal !== "all") setStateFilter(stateVal);
+      if (typesVal.length) setSelectedTypes(typesVal);
+      if (domainsVal.length) setSelectedDomains(domainsVal);
+      if (branchesVal.length) setSelectedBranches(branchesVal);
+      if (expsVal.length) setSelectedExperiences(expsVal);
+      if (modesVal.length) setSelectedWorkModes(modesVal);
+      if (statesVal.length) setSelectedStates(statesVal);
+      if (batchesVal.length) setSelectedPassoutYears(batchesVal);
       if (freshVal !== "all") setFreshnessDays(freshVal);
-      if (batchVal !== "all") setPassoutYear(batchVal);
       if (!unlistedVal) setIncludeUnlistedBatch(false);
       if (paidVal) setPaidOnly(true);
       if (govVal) setGovOnly(true);
@@ -182,7 +205,6 @@ export function BrowseListings({
     });
   }, []);
 
-  // Debounce free-text inputs so typing doesn't spam `/api/listings`.
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query), 220);
     return () => clearTimeout(t);
@@ -193,21 +215,21 @@ export function BrowseListings({
     return () => clearTimeout(t);
   }, [exclude]);
 
-  // Keep shareable URL in sync with Browse filters (never overwrites authError/deleted before dismiss).
+  // Keep shareable URL in sync using repeated params (supports commas in domain names!).
   useEffect(() => {
     if (!urlHydrated || tab !== "all") return;
     const sp = new URLSearchParams();
     if (debouncedQuery.trim()) sp.set("q", debouncedQuery.trim());
     if (debouncedExclude.trim()) sp.set("exclude", debouncedExclude.trim());
-    if (employmentType !== "all") sp.set("type", employmentType);
-    if (domainFilter !== "all") sp.set("domain", domainFilter);
-    if (branchFilter !== "all") sp.set("branch", branchFilter);
-    if (experienceFilter !== "all") sp.set("exp", experienceFilter);
-    if (workMode !== "all") sp.set("mode", workMode);
-    if (stateFilter !== "all") sp.set("state", stateFilter);
+    appendMultiParam(sp, "type", selectedTypes);
+    appendMultiParam(sp, "domain", selectedDomains);
+    appendMultiParam(sp, "branch", selectedBranches);
+    appendMultiParam(sp, "exp", selectedExperiences);
+    appendMultiParam(sp, "mode", selectedWorkModes);
+    appendMultiParam(sp, "state", selectedStates);
     if (freshnessDays !== "all") sp.set("fresh", freshnessDays);
-    if (passoutYear !== "all") {
-      sp.set("batch", passoutYear);
+    if (selectedPassoutYears.length > 0) {
+      appendMultiParam(sp, "batch", selectedPassoutYears);
       if (!includeUnlistedBatch) sp.set("unlisted", "0");
     }
     if (paidOnly) sp.set("paid", "1");
@@ -223,14 +245,14 @@ export function BrowseListings({
     tab,
     debouncedQuery,
     debouncedExclude,
-    employmentType,
-    domainFilter,
-    branchFilter,
-    experienceFilter,
-    workMode,
-    stateFilter,
+    selectedTypes,
+    selectedDomains,
+    selectedBranches,
+    selectedExperiences,
+    selectedWorkModes,
+    selectedStates,
     freshnessDays,
-    passoutYear,
+    selectedPassoutYears,
     includeUnlistedBatch,
     paidOnly,
     govOnly,
@@ -245,14 +267,14 @@ export function BrowseListings({
     const isDefaultQuery =
       !debouncedQuery.trim() &&
       !debouncedExclude.trim() &&
-      employmentType === "all" &&
-      domainFilter === "all" &&
-      branchFilter === "all" &&
-      experienceFilter === "all" &&
-      workMode === "all" &&
-      stateFilter === "all" &&
+      selectedTypes.length === 0 &&
+      selectedDomains.length === 0 &&
+      selectedBranches.length === 0 &&
+      selectedExperiences.length === 0 &&
+      selectedWorkModes.length === 0 &&
+      selectedStates.length === 0 &&
+      selectedPassoutYears.length === 0 &&
       freshnessDays === "all" &&
-      passoutYear === "all" &&
       includeUnlistedBatch &&
       !paidOnly &&
       !govOnly &&
@@ -269,15 +291,15 @@ export function BrowseListings({
     const sp = new URLSearchParams();
     if (debouncedQuery.trim()) sp.set("q", debouncedQuery.trim());
     if (debouncedExclude.trim()) sp.set("exclude", debouncedExclude.trim());
-    if (employmentType !== "all") sp.set("type", employmentType);
-    if (domainFilter !== "all") sp.set("domain", domainFilter);
-    if (branchFilter !== "all") sp.set("branch", branchFilter);
-    if (experienceFilter !== "all") sp.set("exp", experienceFilter);
-    if (workMode !== "all") sp.set("mode", workMode);
-    if (stateFilter !== "all") sp.set("state", stateFilter);
+    appendMultiParam(sp, "type", selectedTypes);
+    appendMultiParam(sp, "domain", selectedDomains);
+    appendMultiParam(sp, "branch", selectedBranches);
+    appendMultiParam(sp, "exp", selectedExperiences);
+    appendMultiParam(sp, "mode", selectedWorkModes);
+    appendMultiParam(sp, "state", selectedStates);
     if (freshnessDays !== "all") sp.set("fresh", freshnessDays);
-    if (passoutYear !== "all") {
-      sp.set("batch", passoutYear);
+    if (selectedPassoutYears.length > 0) {
+      appendMultiParam(sp, "batch", selectedPassoutYears);
       if (!includeUnlistedBatch) sp.set("unlisted", "0");
     }
     if (paidOnly) sp.set("paid", "1");
@@ -322,14 +344,14 @@ export function BrowseListings({
     tab,
     debouncedQuery,
     debouncedExclude,
-    employmentType,
-    domainFilter,
-    branchFilter,
-    experienceFilter,
-    workMode,
-    stateFilter,
+    selectedTypes,
+    selectedDomains,
+    selectedBranches,
+    selectedExperiences,
+    selectedWorkModes,
+    selectedStates,
     freshnessDays,
-    passoutYear,
+    selectedPassoutYears,
     includeUnlistedBatch,
     paidOnly,
     govOnly,
@@ -409,7 +431,6 @@ export function BrowseListings({
         .eq("user_id", uid)
         .maybeSingle();
 
-      // Zero-downtime fallback before migration 006 / 004 are applied.
       if (prefRes.error?.code === "42703") {
         prefRes = await supabase!
           .from("user_preferences")
@@ -586,14 +607,14 @@ export function BrowseListings({
     setDebouncedQuery("");
     setExclude("");
     setDebouncedExclude("");
-    setEmploymentType("all");
-    setDomainFilter("all");
-    setBranchFilter("all");
-    setExperienceFilter("all");
-    setWorkMode("all");
-    setStateFilter("all");
+    setSelectedTypes([]);
+    setSelectedDomains([]);
+    setSelectedBranches([]);
+    setSelectedExperiences([]);
+    setSelectedWorkModes([]);
+    setSelectedStates([]);
+    setSelectedPassoutYears([]);
     setFreshnessDays("all");
-    setPassoutYear("all");
     setIncludeUnlistedBatch(true);
     setPaidOnly(false);
     setGovOnly(false);
@@ -601,22 +622,132 @@ export function BrowseListings({
     setPage(1);
   }
 
+  const { facets } = browseResult;
+
+  const domainOptions = useMemo<MultiSelectOption[]>(
+    () =>
+      facets.domains.map((d) => ({
+        value: d.value,
+        label: d.value,
+        count: d.count,
+      })),
+    [facets.domains]
+  );
+
+  const branchOptions = useMemo<MultiSelectOption[]>(
+    () =>
+      facets.branches.map((b) => ({
+        value: b.value,
+        label: b.value,
+        count: b.count,
+      })),
+    [facets.branches]
+  );
+
+  const stateOptions = useMemo<MultiSelectOption[]>(
+    () => [
+      { value: "__remote__", label: "Remote only" },
+      ...facets.states.map((st) => ({ value: st, label: st })),
+    ],
+    [facets.states]
+  );
+
+  const activeChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; remove: () => void }> = [];
+    const labelOf = (opts: MultiSelectOption[], val: string) =>
+      opts.find((o) => o.value === val)?.label ?? val;
+
+    for (const v of selectedDomains) {
+      chips.push({
+        key: `dom:${v}`,
+        label: v,
+        remove: () => {
+          setSelectedDomains((cur) => cur.filter((x) => x !== v));
+          setPage(1);
+        },
+      });
+    }
+    for (const v of selectedBranches) {
+      chips.push({
+        key: `br:${v}`,
+        label: `Branch: ${v}`,
+        remove: () => {
+          setSelectedBranches((cur) => cur.filter((x) => x !== v));
+          setPage(1);
+        },
+      });
+    }
+    for (const v of selectedExperiences) {
+      chips.push({
+        key: `exp:${v}`,
+        label: labelOf(EXPERIENCE_OPTIONS, v),
+        remove: () => {
+          setSelectedExperiences((cur) => cur.filter((x) => x !== v));
+          setPage(1);
+        },
+      });
+    }
+    for (const v of selectedTypes) {
+      chips.push({
+        key: `type:${v}`,
+        label: labelOf(EMPLOYMENT_OPTIONS, v),
+        remove: () => {
+          setSelectedTypes((cur) => cur.filter((x) => x !== v));
+          setPage(1);
+        },
+      });
+    }
+    for (const v of selectedWorkModes) {
+      chips.push({
+        key: `mode:${v}`,
+        label: labelOf(WORK_MODE_OPTIONS, v),
+        remove: () => {
+          setSelectedWorkModes((cur) => cur.filter((x) => x !== v));
+          setPage(1);
+        },
+      });
+    }
+    for (const v of selectedStates) {
+      chips.push({
+        key: `st:${v}`,
+        label: labelOf(stateOptions, v),
+        remove: () => {
+          setSelectedStates((cur) => cur.filter((x) => x !== v));
+          setPage(1);
+        },
+      });
+    }
+    for (const v of selectedPassoutYears) {
+      chips.push({
+        key: `yr:${v}`,
+        label: `Batch ${v}`,
+        remove: () => {
+          setSelectedPassoutYears((cur) => cur.filter((x) => x !== v));
+          setPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [
+    selectedDomains,
+    selectedBranches,
+    selectedExperiences,
+    selectedTypes,
+    selectedWorkModes,
+    selectedStates,
+    selectedPassoutYears,
+    stateOptions,
+  ]);
+
   const hasActiveFilters =
-    query ||
-    exclude ||
-    employmentType !== "all" ||
-    domainFilter !== "all" ||
-    branchFilter !== "all" ||
-    experienceFilter !== "all" ||
-    workMode !== "all" ||
-    stateFilter !== "all" ||
+    Boolean(query) ||
+    Boolean(exclude) ||
+    activeChips.length > 0 ||
     freshnessDays !== "all" ||
-    passoutYear !== "all" ||
     paidOnly ||
     govOnly ||
     sort !== "newest";
 
-  const { facets } = browseResult;
   const displayItems: Array<{ listing: PublicListing; score: number | null }> =
     tab === "matches"
       ? matchItems
@@ -749,153 +880,71 @@ export function BrowseListings({
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="domain-select"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Field / Domain
-              </label>
-              <select
-                id="domain-select"
-                value={domainFilter}
-                onChange={(e) => {
-                  setDomainFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
-              >
-                <option value="all">All fields</option>
-                {facets.domains.map((d) => (
-                  <option key={d.value} value={d.value}>
-                    {d.value} ({d.count})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MultiSelectDropdown
+              label="Field / Domain"
+              placeholder="All fields"
+              options={domainOptions}
+              selected={selectedDomains}
+              onChange={(next) => {
+                setSelectedDomains(next);
+                setPage(1);
+              }}
+            />
 
-            <div>
-              <label
-                htmlFor="branch-select"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Engineering Branch
-              </label>
-              <select
-                id="branch-select"
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
-              >
-                <option value="all">All branches</option>
-                {facets.branches.map((b) => (
-                  <option key={b.value} value={b.value}>
-                    {b.value} ({b.count})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MultiSelectDropdown
+              label="Engineering Branch"
+              placeholder="All branches"
+              options={branchOptions}
+              selected={selectedBranches}
+              onChange={(next) => {
+                setSelectedBranches(next);
+                setPage(1);
+              }}
+            />
 
-            <div>
-              <label
-                htmlFor="exp-select"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Experience level
-              </label>
-              <select
-                id="exp-select"
-                value={experienceFilter}
-                onChange={(e) => {
-                  setExperienceFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
-              >
-                {EXPERIENCE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MultiSelectDropdown
+              label="Experience level"
+              placeholder="All experience"
+              options={EXPERIENCE_OPTIONS}
+              selected={selectedExperiences}
+              onChange={(next) => {
+                setSelectedExperiences(next);
+                setPage(1);
+              }}
+            />
 
-            <div>
-              <label
-                htmlFor="type-select"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Opportunity type
-              </label>
-              <select
-                id="type-select"
-                value={employmentType}
-                onChange={(e) => {
-                  setEmploymentType(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
-              >
-                {EMPLOYMENT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MultiSelectDropdown
+              label="Opportunity type"
+              placeholder="All types"
+              options={EMPLOYMENT_OPTIONS}
+              selected={selectedTypes}
+              onChange={(next) => {
+                setSelectedTypes(next);
+                setPage(1);
+              }}
+            />
 
-            <div>
-              <label
-                htmlFor="mode-select"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Work mode
-              </label>
-              <select
-                id="mode-select"
-                value={workMode}
-                onChange={(e) => {
-                  setWorkMode(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
-              >
-                {WORK_MODE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MultiSelectDropdown
+              label="Work mode"
+              placeholder="All work modes"
+              options={WORK_MODE_OPTIONS}
+              selected={selectedWorkModes}
+              onChange={(next) => {
+                setSelectedWorkModes(next);
+                setPage(1);
+              }}
+            />
 
-            <div>
-              <label
-                htmlFor="state-select"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                State / Location
-              </label>
-              <select
-                id="state-select"
-                value={stateFilter}
-                onChange={(e) => {
-                  setStateFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
-              >
-                <option value="all">All India</option>
-                <option value="__remote__">Remote only</option>
-                {facets.states.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MultiSelectDropdown
+              label="State / Location"
+              placeholder="All India"
+              options={stateOptions}
+              selected={selectedStates}
+              onChange={(next) => {
+                setSelectedStates(next);
+                setPage(1);
+              }}
+            />
 
             <div>
               <label
@@ -946,29 +995,44 @@ export function BrowseListings({
             </div>
           </div>
 
+          {activeChips.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              {activeChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.remove}
+                  className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-800 ring-1 ring-indigo-200 transition hover:bg-indigo-100"
+                >
+                  {chip.label}
+                  <span aria-hidden="true" className="text-indigo-500">
+                    ×
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
             <div className="flex flex-wrap items-center gap-4">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
-                Batch
-                <select
-                  aria-label="Passout year"
-                  value={passoutYear}
-                  onChange={(e) => {
-                    setPassoutYear(e.target.value);
-                    setPage(1);
-                  }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900"
-                >
-                  <option value="all">All years</option>
-                  {PASSOUT_YEAR_OPTIONS.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                <span>Batch</span>
+                <div className="w-36">
+                  <MultiSelectDropdown
+                    compact
+                    label="Passout years"
+                    placeholder="All years"
+                    options={PASSOUT_YEAR_OPTIONS}
+                    selected={selectedPassoutYears}
+                    onChange={(next) => {
+                      setSelectedPassoutYears(next);
+                      setPage(1);
+                    }}
+                  />
+                </div>
+              </div>
 
-              {passoutYear !== "all" && (
+              {selectedPassoutYears.length > 0 && (
                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
                   <input
                     type="checkbox"
@@ -1076,7 +1140,11 @@ export function BrowseListings({
       )}
 
       {/* Results list */}
-      <div className={`mt-6 space-y-4 transition-opacity ${isBusy ? "opacity-60" : "opacity-100"}`}>
+      <div
+        className={`mt-6 space-y-4 transition-opacity ${
+          isBusy ? "opacity-60" : "opacity-100"
+        }`}
+      >
         {isBusy && displayItems.length === 0 ? (
           <div className="space-y-4">
             <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />

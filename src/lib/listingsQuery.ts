@@ -229,6 +229,7 @@ export async function getCachedIndexedCatalog(): Promise<CatalogPayload> {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FACETS_TTL_MS = 5 * 60_000;
 let cachedFacets: { value: BrowseFacets; fetchedAtMs: number } | null = null;
+let rpcV2UnavailableUntilMs = 0;
 let rpcUnavailableUntilMs = 0;
 
 function normalizeFacetsOrder(raw: BrowseFacets): BrowseFacets {
@@ -248,9 +249,14 @@ function normalizeFacetsOrder(raw: BrowseFacets): BrowseFacets {
   };
 }
 
+function isRpcMissingError(err: { code?: string } | null | undefined): boolean {
+  return err?.code === "PGRST202" || err?.code === "42883";
+}
+
 /**
- * Fast indexed SQL path (migration 007): returns only 20 rows (~12 KB) + compact facets (~1 KB)
- * in a single Postgres round-trip. Falls back smoothly to `getIndexedCatalog()` if 007 isn't applied yet.
+ * Fast indexed SQL path: tries `search_active_listings_v2` (migration 008, full multi-select),
+ * then `search_active_listings` (migration 007) when every facet has ≤1 item,
+ * and finally falls back seamlessly to `getIndexedCatalog()`.
  */
 export async function queryBrowsePage(
   params: BrowseFilterParams
@@ -259,7 +265,26 @@ export async function queryBrowsePage(
   const pageSize = Math.min(Math.max(1, Math.floor(params.pageSize ?? 20)), 50);
   const page = Math.max(1, Math.floor(params.page ?? 1));
 
-  if (supabase && Date.now() >= rpcUnavailableUntilMs) {
+  const employmentTypes = (params.employmentTypes ?? []).filter((v) => v && v !== "all");
+  const domains = (params.domains ?? []).filter((v) => v && v !== "all");
+  const branches = (params.branches ?? []).filter((v) => v && v !== "all");
+  const experiences = (params.experiences ?? []).filter((v) => v && v !== "all");
+  const workModes = (params.workModes ?? []).filter((v) => v && v !== "all");
+  const states = (params.states ?? []).filter((v) => v && v !== "all");
+  const passoutYears = (params.passoutYears ?? []).filter(
+    (y) => Number.isInteger(y) && y >= 2018 && y <= 2031
+  );
+
+  const canUseV1Rpc =
+    employmentTypes.length <= 1 &&
+    domains.length <= 1 &&
+    branches.length <= 1 &&
+    experiences.length <= 1 &&
+    workModes.length <= 1 &&
+    states.length <= 1 &&
+    passoutYears.length <= 1;
+
+  if (supabase && (Date.now() >= rpcV2UnavailableUntilMs || (canUseV1Rpc && Date.now() >= rpcUnavailableUntilMs))) {
     const excludeArr = (params.exclude ?? "")
       .split(",")
       .map((w) => w.trim().toLowerCase())
@@ -274,38 +299,83 @@ export async function queryBrowsePage(
       params.freshnessDays && /^\d+$/.test(params.freshnessDays)
         ? Number.parseInt(params.freshnessDays, 10)
         : null;
-    const batchYear =
-      params.passoutYear && /^\d{4}$/.test(params.passoutYear)
-        ? Number.parseInt(params.passoutYear, 10)
-        : null;
 
     const needFacets =
       !cachedFacets || Date.now() - cachedFacets.fetchedAtMs >= FACETS_TTL_MS;
 
-    const [rpcRes, facetsRes] = await Promise.all([
-      supabase.rpc("search_active_listings", {
-        p_q: params.q?.trim() || null,
-        p_exclude: excludeArr,
-        p_type: params.employmentType && params.employmentType !== "all" ? params.employmentType : null,
-        p_domain: params.domain && params.domain !== "all" ? params.domain : null,
-        p_branch: params.branch && params.branch !== "all" ? params.branch : null,
-        p_exp: params.experience && params.experience !== "all" ? params.experience : null,
-        p_mode: params.workMode && params.workMode !== "all" ? params.workMode : null,
-        p_state: params.state && params.state !== "all" ? params.state : null,
-        p_fresh_days: freshDays,
-        p_batch_year: batchYear,
-        p_include_unlisted: params.includeUnlistedBatch !== false,
-        p_paid_only: Boolean(params.paidOnly),
-        p_gov_only: Boolean(params.govOnly),
-        p_hidden_ids: hiddenArr,
-        p_sort: params.sort || "newest",
-        p_page: page,
-        p_page_size: pageSize,
-      }),
+    const tryV2 = Date.now() >= rpcV2UnavailableUntilMs;
+    const rpcPromise = tryV2
+      ? supabase.rpc("search_active_listings_v2", {
+          p_q: params.q?.trim() || null,
+          p_exclude: excludeArr,
+          p_types: employmentTypes,
+          p_domains: domains,
+          p_branches: branches,
+          p_exps: experiences,
+          p_modes: workModes,
+          p_states: states,
+          p_fresh_days: freshDays,
+          p_batch_years: passoutYears,
+          p_include_unlisted: params.includeUnlistedBatch !== false,
+          p_paid_only: Boolean(params.paidOnly),
+          p_gov_only: Boolean(params.govOnly),
+          p_hidden_ids: hiddenArr,
+          p_sort: params.sort || "newest",
+          p_page: page,
+          p_page_size: pageSize,
+        })
+      : supabase.rpc("search_active_listings", {
+          p_q: params.q?.trim() || null,
+          p_exclude: excludeArr,
+          p_type: employmentTypes[0] ?? null,
+          p_domain: domains[0] ?? null,
+          p_branch: branches[0] ?? null,
+          p_exp: experiences[0] ?? null,
+          p_mode: workModes[0] ?? null,
+          p_state: states[0] ?? null,
+          p_fresh_days: freshDays,
+          p_batch_year: passoutYears[0] ?? null,
+          p_include_unlisted: params.includeUnlistedBatch !== false,
+          p_paid_only: Boolean(params.paidOnly),
+          p_gov_only: Boolean(params.govOnly),
+          p_hidden_ids: hiddenArr,
+          p_sort: params.sort || "newest",
+          p_page: page,
+          p_page_size: pageSize,
+        });
+
+    const [rpcResInit, facetsRes] = await Promise.all([
+      rpcPromise,
       needFacets
         ? supabase.rpc("get_active_listing_facets")
         : Promise.resolve({ data: cachedFacets!.value, error: null }),
     ]);
+
+    let rpcRes = rpcResInit;
+    if (tryV2 && isRpcMissingError(rpcRes.error)) {
+      rpcV2UnavailableUntilMs = Date.now() + 5 * 60_000;
+      if (canUseV1Rpc && Date.now() >= rpcUnavailableUntilMs) {
+        rpcRes = await supabase.rpc("search_active_listings", {
+          p_q: params.q?.trim() || null,
+          p_exclude: excludeArr,
+          p_type: employmentTypes[0] ?? null,
+          p_domain: domains[0] ?? null,
+          p_branch: branches[0] ?? null,
+          p_exp: experiences[0] ?? null,
+          p_mode: workModes[0] ?? null,
+          p_state: states[0] ?? null,
+          p_fresh_days: freshDays,
+          p_batch_year: passoutYears[0] ?? null,
+          p_include_unlisted: params.includeUnlistedBatch !== false,
+          p_paid_only: Boolean(params.paidOnly),
+          p_gov_only: Boolean(params.govOnly),
+          p_hidden_ids: hiddenArr,
+          p_sort: params.sort || "newest",
+          p_page: page,
+          p_page_size: pageSize,
+        });
+      }
+    }
 
     if (!rpcRes.error && rpcRes.data && !facetsRes.error && facetsRes.data) {
       const facets = needFacets
@@ -334,18 +404,15 @@ export async function queryBrowsePage(
       };
     }
 
-    // Cache "RPC missing" briefly so we don't hit a 404 RPC on every request before 007 runs.
     if (
-      rpcRes.error?.code === "PGRST202" ||
-      rpcRes.error?.code === "42883" ||
-      facetsRes.error?.code === "PGRST202" ||
-      facetsRes.error?.code === "42883"
+      isRpcMissingError(facetsRes.error) ||
+      (!tryV2 && isRpcMissingError(rpcRes.error))
     ) {
       rpcUnavailableUntilMs = Date.now() + 5 * 60_000;
     }
   }
 
-  // Zero-downtime fallback before migration 007 is executed.
+  // Zero-downtime fallback before migration 008 / 007 are executed.
   const { indexed, facets, fetchedAtMs, errorMessage } =
     await getIndexedCatalog();
   if (errorMessage) {

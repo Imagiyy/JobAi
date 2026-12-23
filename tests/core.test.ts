@@ -253,9 +253,46 @@ test("browseEngine filters, sorts, and paginates accurately", () => {
   ];
 
   const { indexed, facets } = indexCatalogListings(sample);
-  const byBranch = filterAndSortListings(indexed, facets, { branch: "ECE" }, Date.now());
+  const byBranch = filterAndSortListings(indexed, facets, { branches: ["ECE"] }, Date.now());
   assert.equal(byBranch.total, 1);
   assert.equal(byBranch.items[0].id, "1");
+
+  const byMultiBranch = filterAndSortListings(indexed, facets, { branches: ["ECE", "ME"] }, Date.now());
+  assert.equal(byMultiBranch.total, 2);
+
+  const byMultiDomain = filterAndSortListings(
+    indexed,
+    facets,
+    { domains: ["Embedded & Firmware", "Gov / PSU & Civil Services"] },
+    Date.now()
+  );
+  assert.equal(byMultiDomain.total, 2);
+
+  const byMultiType = filterAndSortListings(
+    indexed,
+    facets,
+    { employmentTypes: ["internship", "apprenticeship"] },
+    Date.now()
+  );
+  assert.equal(byMultiType.total, 2);
+
+  const byMultiBatchStrict = filterAndSortListings(
+    indexed,
+    facets,
+    { passoutYears: [2026], includeUnlistedBatch: false },
+    Date.now()
+  );
+  assert.equal(byMultiBatchStrict.total, 1);
+  assert.equal(byMultiBatchStrict.items[0].id, "2");
+
+  const byMultiStateWithRemote = filterAndSortListings(
+    indexed,
+    facets,
+    { states: ["__remote__", "Maharashtra"] },
+    Date.now()
+  );
+  assert.equal(byMultiStateWithRemote.total, 1);
+  assert.equal(byMultiStateWithRemote.items[0].id, "2");
 
   const unrelatedCompanyIndustry = indexCatalogListings([
     {
