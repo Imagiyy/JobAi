@@ -1,5 +1,6 @@
 import { syncConnectorResultToSupabase } from "./dbSync";
 import { loadEnvLocalIfPresent } from "./env";
+import { amazonJobsConnector } from "./sources/amazon_jobs";
 import { ashbyConnector } from "./sources/ashby";
 import { eightfoldConnector } from "./sources/eightfold";
 import { greenhouseConnector } from "./sources/greenhouse";
@@ -25,6 +26,7 @@ const CONNECTORS: Record<string, SourceConnector> = {
   workday: workdayConnector,
   eightfold: eightfoldConnector,
   oracle_hcm: oracleHcmConnector,
+  amazon_jobs: amazonJobsConnector,
   himalayas: himalayasConnector,
   jobicy: jobicyConnector,
   remoteok: remoteOkConnector,

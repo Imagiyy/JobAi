@@ -9,6 +9,9 @@ const DIRECT_SOURCES = new Set([
   "smartrecruiters",
   "workable",
   "workday",
+  "eightfold",
+  "oracle_hcm",
+  "amazon_jobs",
   "manual_gov",
 ]);
 

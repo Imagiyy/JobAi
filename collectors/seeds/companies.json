@@ -128,7 +128,9 @@
     { "token": "d-matrix", "companyName": "d-Matrix", "industry": "AI Chips / Semiconductor / Silicon" },
     { "token": "axelera", "companyName": "Axelera AI", "industry": "Edge AI Semiconductor / Embedded" },
     { "token": "snowflake", "companyName": "Snowflake", "industry": "Data / Cloud / Software" },
-    { "token": "redis", "companyName": "Redis", "industry": "Database / Cloud / Software" }
+    { "token": "redis", "companyName": "Redis", "industry": "Database / Cloud / Software" },
+    { "token": "interview-kickstart", "companyName": "Interview Kickstart", "industry": "EdTech / AI / Software" },
+    { "token": "atlys", "companyName": "Atlys", "industry": "TravelTech / Consumer / Software" }
   ],
   "smartrecruiters": [
     { "token": "BoschGroup", "companyName": "Bosch India", "industry": "Automotive / Embedded / Electrical / Manufacturing", "maxPages": 8 },
@@ -139,10 +141,17 @@
     { "token": "Freshworks", "companyName": "Freshworks", "industry": "SaaS / Software", "maxPages": 2 },
     { "token": "Sutherland", "companyName": "Sutherland", "industry": "IT Services / Operations", "maxPages": 2 },
     { "token": "Wise", "companyName": "Wise", "industry": "Fintech / Payments", "maxPages": 2 },
-    { "token": "Unacademy", "companyName": "Unacademy", "industry": "EdTech", "maxPages": 1 }
+    { "token": "Unacademy", "companyName": "Unacademy", "industry": "EdTech", "maxPages": 1 },
+    { "token": "Wabtec", "companyName": "Wabtec India", "industry": "Rail / Electrical / Power / Embedded", "maxPages": 2 },
+    { "token": "AveryDennison", "companyName": "Avery Dennison India", "industry": "Materials / Manufacturing / Smart Labels / IoT", "maxPages": 1 },
+    { "token": "Experian", "companyName": "Experian India", "industry": "Fintech / Data / Software", "maxPages": 1 }
   ],
   "workable": [
-    { "token": "exponent-energy", "companyName": "Exponent Energy", "industry": "EV / Battery / Power Electronics / Embedded" }
+    { "token": "exponent-energy", "companyName": "Exponent Energy", "industry": "EV / Battery / Power Electronics / Embedded" },
+    { "token": "seekho", "companyName": "Seekho", "industry": "EdTech / AI / Software" },
+    { "token": "bestex-research", "companyName": "BestEx Research", "industry": "Fintech / Algorithmic Trading / Software" },
+    { "token": "blue-machines-ai", "companyName": "Blue Machines AI", "industry": "Voice AI / ML / Software" },
+    { "token": "ai-accountant", "companyName": "AI Accountant", "industry": "Fintech / AI / Software" }
   ],
   "eightfold": [
     { "host": "careers.qualcomm.com", "domain": "qualcomm.com", "companyName": "Qualcomm", "industry": "Semiconductor / Wireless / Embedded / VLSI", "maxPages": 12, "pageDelayMs": 1500 },
@@ -152,7 +161,8 @@
     { "host": "jobs.ericsson.com", "domain": "ericsson.com", "companyName": "Ericsson India", "industry": "Telecom / 5G / Embedded / Networking", "maxPages": 10 },
     { "host": "paypal.eightfold.ai", "domain": "paypal.com", "companyName": "PayPal India", "industry": "Fintech / Payments / Software", "maxPages": 8 },
     { "host": "morganstanley.eightfold.ai", "domain": "morganstanley.com", "companyName": "Morgan Stanley India", "industry": "Finance / Fintech / Software", "maxPages": 10 },
-    { "host": "jobs.amdocs.com", "domain": "amdocs.com", "companyName": "Amdocs India", "industry": "Telecom Software / Cloud", "maxPages": 4 }
+    { "host": "jobs.amdocs.com", "domain": "amdocs.com", "companyName": "Amdocs India", "industry": "Telecom Software / Cloud", "maxPages": 4 },
+    { "host": "apply.careers.microsoft.com", "domain": "microsoft.com", "companyName": "Microsoft India", "industry": "Cloud / AI / Systems / Software / Hardware", "maxPages": 10, "pageDelayMs": 1200 }
   ],
   "oracle_hcm": [
     { "host": "edbz.fa.us2.oraclecloud.com", "siteNumber": "CX", "companyName": "Texas Instruments", "careerJobBaseUrl": "https://careers.ti.com/en/sites/CX/job", "attributionUrl": "https://careers.ti.com", "industry": "Analog / Embedded Semiconductor / VLSI", "maxPages": 8 },

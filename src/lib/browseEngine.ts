@@ -168,7 +168,7 @@ export function filterAndSortListings(
     (y) => Number.isInteger(y) && y >= 2018 && y <= 2031
   );
   const freshnessDays = params.freshnessDays || "all";
-  const includeUnlistedBatch = params.includeUnlistedBatch !== false;
+  const includeUnlistedBatch = Boolean(params.includeUnlistedBatch);
   const paidOnly = Boolean(params.paidOnly);
   const govOnly = Boolean(params.govOnly);
   const sort: BrowseSort = params.sort || "newest";

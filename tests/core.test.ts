@@ -123,6 +123,26 @@ test("extractPassoutYears matches batch phrasing without false years", () => {
     extractPassoutYears("GET", "Graduating in 2025 - 2027 cohort."),
     [2025, 2026, 2027]
   );
+  assert.deepEqual(
+    extractPassoutYears("Interim Engineering Intern_2027_HW", ""),
+    [2027]
+  );
+  assert.deepEqual(
+    extractPassoutYears("Summer 2027 Intern - Software Engineering", ""),
+    [2027]
+  );
+  assert.deepEqual(
+    extractPassoutYears("Technical Internship (2026)", "Bachelor/Master student"),
+    [2026]
+  );
+  assert.deepEqual(
+    extractPassoutYears("2026 | India | Bengaluru | Industrial Trainee", ""),
+    [2026]
+  );
+  assert.deepEqual(
+    extractPassoutYears("Senior Manager Control Tower", "Graduates of 2024 welcome."),
+    []
+  );
 });
 
 test("parseSalaryText parses INR, LPA, and USD ranges", () => {
@@ -192,6 +212,14 @@ test("getCanonicalDomain and extractBranches classify core engineering roles", (
   assert.equal(
     getCanonicalDomain({ title: "Interim Engineering Intern_2027_SW" }),
     "Software & CS"
+  );
+  assert.equal(
+    getCanonicalDomain({ title: "HR Intern", field: "Robotics" }),
+    "Finance, Legal & Ops"
+  );
+  assert.equal(
+    getCanonicalDomain({ title: "Trainer Intern", field: "Robotics" }),
+    "Education & Support"
   );
   assert.deepEqual(
     extractBranches("Senior Lead Digital Verification CAD Flow Engineer", ""),

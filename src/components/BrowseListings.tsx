@@ -107,7 +107,7 @@ export function BrowseListings({
   const [selectedStates, setSelectedStates] = useState<string[]>([]);
   const [selectedPassoutYears, setSelectedPassoutYears] = useState<string[]>([]);
   const [freshnessDays, setFreshnessDays] = useState("all");
-  const [includeUnlistedBatch, setIncludeUnlistedBatch] = useState(true);
+  const [includeUnlistedBatch, setIncludeUnlistedBatch] = useState(false);
   const [paidOnly, setPaidOnly] = useState(false);
   const [govOnly, setGovOnly] = useState(false);
   const [sort, setSort] = useState<BrowseSort>("newest");
@@ -173,7 +173,7 @@ export function BrowseListings({
       const statesVal = readCleanMultiParam(sp, "state");
       const batchesVal = readCleanMultiParam(sp, "batch");
       const freshVal = sp.get("fresh") ?? "all";
-      const unlistedVal = sp.get("unlisted") !== "0";
+      const unlistedVal = sp.get("unlisted") === "1";
       const paidVal = sp.get("paid") === "1";
       const govVal = sp.get("gov") === "1";
       const sortVal = (sp.get("sort") ?? "newest") as BrowseSort;
@@ -195,7 +195,7 @@ export function BrowseListings({
       if (statesVal.length) setSelectedStates(statesVal);
       if (batchesVal.length) setSelectedPassoutYears(batchesVal);
       if (freshVal !== "all") setFreshnessDays(freshVal);
-      if (!unlistedVal) setIncludeUnlistedBatch(false);
+      if (unlistedVal) setIncludeUnlistedBatch(true);
       if (paidVal) setPaidOnly(true);
       if (govVal) setGovOnly(true);
       if (SORT_OPTIONS.some((o) => o.value === sortVal)) setSort(sortVal);
@@ -230,7 +230,7 @@ export function BrowseListings({
     if (freshnessDays !== "all") sp.set("fresh", freshnessDays);
     if (selectedPassoutYears.length > 0) {
       appendMultiParam(sp, "batch", selectedPassoutYears);
-      if (!includeUnlistedBatch) sp.set("unlisted", "0");
+      if (includeUnlistedBatch) sp.set("unlisted", "1");
     }
     if (paidOnly) sp.set("paid", "1");
     if (govOnly) sp.set("gov", "1");
@@ -275,7 +275,7 @@ export function BrowseListings({
       selectedStates.length === 0 &&
       selectedPassoutYears.length === 0 &&
       freshnessDays === "all" &&
-      includeUnlistedBatch &&
+      !includeUnlistedBatch &&
       !paidOnly &&
       !govOnly &&
       sort === "newest" &&
@@ -300,7 +300,7 @@ export function BrowseListings({
     if (freshnessDays !== "all") sp.set("fresh", freshnessDays);
     if (selectedPassoutYears.length > 0) {
       appendMultiParam(sp, "batch", selectedPassoutYears);
-      if (!includeUnlistedBatch) sp.set("unlisted", "0");
+      if (includeUnlistedBatch) sp.set("unlisted", "1");
     }
     if (paidOnly) sp.set("paid", "1");
     if (govOnly) sp.set("gov", "1");
@@ -615,7 +615,7 @@ export function BrowseListings({
     setSelectedStates([]);
     setSelectedPassoutYears([]);
     setFreshnessDays("all");
-    setIncludeUnlistedBatch(true);
+    setIncludeUnlistedBatch(false);
     setPaidOnly(false);
     setGovOnly(false);
     setSort("newest");
@@ -1043,7 +1043,7 @@ export function BrowseListings({
                     }}
                     className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
                   />
-                  Include unlisted
+                  Include roles without stated batch
                 </label>
               )}
 

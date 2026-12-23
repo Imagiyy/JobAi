@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
     states: readMultiParam(sp, "state", 35),
     freshnessDays: sp.get("fresh") ?? "all",
     passoutYears,
-    includeUnlistedBatch: sp.get("unlisted") !== "0",
+    includeUnlistedBatch: sp.get("unlisted") === "1",
     paidOnly: sp.get("paid") === "1",
     govOnly: sp.get("gov") === "1",
     sort,

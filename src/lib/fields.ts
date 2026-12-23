@@ -64,6 +64,22 @@ export function getCanonicalDomain(listing: ClassifiableListing): CanonicalDomai
   const primary = `${title} ${field}`;
   const full = `${primary} ${industry}`;
 
+  // 0. Guard against engineering department tags (e.g. "Robotics") hijacking clearly non-tech titles.
+  if (
+    /\b(hr|human resources|recruiter|talent acquisition|payroll|people ops|trainer|inventory management|operations management|warehouse|finance|accounting|accountant|legal|compliance|sales|business development|marketing|copywriter)\b/.test(
+      title
+    ) &&
+    !/\b(engineer|developer|embedded|firmware|vlsi|rtl|fpga|hardware|electrical|electronics|software|sde|swe|ai\b|ml\b|data scien|robotics|iot)\b/.test(
+      title
+    )
+  ) {
+    if (/\b(trainer|training)\b/.test(title)) return "Education & Support";
+    if (/\b(sales|business development|marketing|copywriter)\b/.test(title)) {
+      return "Sales, Marketing & Growth";
+    }
+    return "Finance, Legal & Ops";
+  }
+
   // 1. Core Semiconductor / VLSI / Silicon (checked before generic CAD / Mechanical)
   if (
     /\b(vlsi|rtl|fpga|asic|soc\b|verilog|systemverilog|uvm|dft\b|physical design|floorplan|sta\b|synthesis|chiplet|silicon|semiconductor|cmos|serdes|ddr\d?|pcie|hbm\b|eda\b|cad flow|digital verification|lithography|photomask|post-silicon|timing closure|design verification|analog ic|layout engineer|tapeout|wafer|foundry|sram|dram|nand)\b/.test(

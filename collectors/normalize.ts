@@ -677,17 +677,19 @@ export function extractPassoutYears(
   title: string,
   fullText: string
 ): number[] {
-  const combined = `${title} ${fullText}`.slice(0, 6000);
+  const normTitle = title.replace(/[_]+/g, " ");
+  const normFull = fullText.replace(/[_]+/g, " ");
+  const combined = `${normTitle} ${normFull}`.slice(0, 6000);
   const years = new Set<number>();
 
   const addYear = (y: number) => {
-    if (Number.isInteger(y) && y >= 2018 && y <= 2031) {
+    if (Number.isInteger(y) && y >= 2022 && y <= 2031) {
       years.add(y);
     }
   };
 
   const expandToken = (segment: string) => {
-    const rangeRe = /\b(20[123]\d)\s*(?:-|–|—|to)\s*(20[123]\d|[123]\d)\b/gi;
+    const rangeRe = /\b(20[23]\d)\s*(?:-|–|—|to)\s*(20[23]\d|[23]\d)\b/gi;
     let rm: RegExpExecArray | null;
     while ((rm = rangeRe.exec(segment)) !== null) {
       const start = Number(rm[1]);
@@ -698,12 +700,12 @@ export function extractPassoutYears(
       }
     }
 
-    const fourRe = /\b(20[123]\d)\b/g;
+    const fourRe = /\b(20[23]\d)\b/g;
     let fm: RegExpExecArray | null;
     while ((fm = fourRe.exec(segment)) !== null) {
       addYear(Number(fm[1]));
     }
-    const shortListRe = /\b20[123]\d(?:\s*[/,&]\s*(?:20)?[123]\d){1,4}/g;
+    const shortListRe = /\b20[23]\d(?:\s*[/,&]\s*(?:20)?[23]\d){1,4}/g;
     let sm: RegExpExecArray | null;
     while ((sm = shortListRe.exec(segment)) !== null) {
       const parts = sm[0].split(/[/,&]+/);
@@ -714,10 +716,36 @@ export function extractPassoutYears(
     }
   };
 
+  const isSeniorTitle =
+    /\b(senior|sr\.?\s|staff|principal|director|head of|vp\b|vice president|manager)\b/i.test(
+      normTitle
+    ) && !/\b(intern|internship|co[\s-]?op|apprentice|trainee|graduate|campus)\b/i.test(normTitle);
+
+  const isStudentOrCampusTitle =
+    /\b(intern|internship|co[\s-]?op|apprentice|trainee|campus|graduate|new\s+grad|university\s+grad|early\s+career|student|fresher|fellowship)\b/i.test(
+      normTitle
+    );
+
+  // If the title itself is an internship / trainee / campus role containing a cohort year
+  // (e.g., "Technical Internship 2027", "Summer 2027 Intern", "Interim Engineering Intern_2027_HW",
+  // "2026 | Industrial Trainee"), capture that year directly.
+  if (isStudentOrCampusTitle) {
+    const titleYears = normTitle.match(/\b(202[2-9]|203[01])\b/g);
+    if (titleYears) {
+      for (const ty of titleYears) addYear(Number(ty));
+    }
+  }
+
+  // Skip loose description-text year extraction on clearly senior/manager non-campus roles.
+  if (isSeniorTitle) {
+    return Array.from(years).sort((a, b) => a - b);
+  }
+
   const patterns = [
-    /\b(?:batch\s+of|class\s+of|pass[\s-]?outs?\s+(?:of|from|batch)?|passing\s+out\s+in|graduat(?:ing|es?|ion)\s+(?:in|of|year|class)?|graduates?\s+from|final\s+year(?:\s+students?)?(?:\s+of)?)\s*[:,-]?\s*(20[123]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[123]\d){0,4})/gi,
-    /(20[123]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[123]\d){0,4})\s*(?:batch|pass[\s-]?outs?|passing\s+out|graduat(?:es?|ing)|new\s+(?:college\s+)?grad|cohort|campus\s+hire)/gi,
-    /\b(?:b\.?\s?tech|b\.?\s?e\.?|b\.?\s?sc|b\.?\s?com|b\.?\s?a\.?|bba|bca|mca|m\.?\s?tech|mba|m\.?\s?sc|phd)\b[^.\n]{0,30}(20[123]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[123]\d){0,3})/gi,
+    /\b(?:batch\s+of|class\s+of|pass[\s-]?outs?\s+(?:of|from|batch)?|passing\s+out\s+in|passed\s+out\s+(?:in|on\s+or\s+after)|graduat(?:ing|es?|ion)\s+(?:in|of|year|class)?|graduates?\s+from|final\s+year(?:\s+students?)?(?:\s+of)?)\s*[:,-]?\s*(20[23]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[23]\d){0,4})/gi,
+    /(20[23]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[23]\d){0,4})\s*(?:batch|pass[\s-]?outs?|passing\s+out|graduat(?:es?|ing)|new\s+(?:college\s+)?grad|cohort|campus\s+hire|intern(?:ship)?)/gi,
+    /\b(?:b\.?\s?tech|b\.?\s?e\.?|b\.?\s?sc|b\.?\s?com|b\.?\s?a\.?|bba|bca|mca|m\.?\s?tech|mba|m\.?\s?sc|phd)\b[^.\n]{0,30}(20[23]\d(?:\s*(?:[-–—/,&]|to|or|and)\s*(?:20)?[23]\d){0,3})/gi,
+    /\b(?:summer|winter|spring|fall|autumn)\s+(20[23]\d)\s+(?:intern|internship|co[\s-]?op|cohort|fellowship)\b/gi,
   ];
 
   for (const re of patterns) {
