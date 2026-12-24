@@ -70,7 +70,16 @@
     { "token": "chargepoint", "companyName": "ChargePoint", "industry": "EV Charging / Power Electronics / Embedded" },
     { "token": "togetherai", "companyName": "Together AI", "industry": "AI / Cloud Infrastructure" },
     { "token": "deliveroo", "companyName": "Deliveroo", "industry": "Consumer / Logistics / Software" },
-    { "token": "jfrog", "companyName": "JFrog", "industry": "DevTools / Software / Security" }
+    { "token": "jfrog", "companyName": "JFrog", "industry": "DevTools / Software / Security" },
+    { "token": "cloudsek", "companyName": "CloudSEK", "industry": "Cybersecurity / Threat Intelligence / Software" },
+    { "token": "karya", "companyName": "Karya", "industry": "AI / Speech & Data / Research" },
+    { "token": "enterpret", "companyName": "Enterpret", "industry": "AI / Analytics / SaaS" },
+    { "token": "greenlandinvestmentmanagement", "companyName": "Greenland Investment Management", "industry": "Quantitative Finance / Trading / Software" },
+    { "token": "prodigal", "companyName": "Prodigal", "industry": "AI / Fintech SaaS" },
+    { "token": "arcesiumllc", "companyName": "Arcesium", "industry": "Fintech / Data / Software" },
+    { "token": "truefoundry", "companyName": "TrueFoundry", "industry": "AI Infrastructure / MLOps / Cloud" },
+    { "token": "truveta", "companyName": "Truveta", "industry": "HealthTech / AI / Data / Software" },
+    { "token": "superapp", "companyName": "SuperApp", "industry": "AI / Software" }
   ],
   "lever": [
     { "token": "cred", "companyName": "CRED", "industry": "Fintech / Consumer" },
@@ -144,14 +153,18 @@
     { "token": "Unacademy", "companyName": "Unacademy", "industry": "EdTech", "maxPages": 1 },
     { "token": "Wabtec", "companyName": "Wabtec India", "industry": "Rail / Electrical / Power / Embedded", "maxPages": 2 },
     { "token": "AveryDennison", "companyName": "Avery Dennison India", "industry": "Materials / Manufacturing / Smart Labels / IoT", "maxPages": 1 },
-    { "token": "Experian", "companyName": "Experian India", "industry": "Fintech / Data / Software", "maxPages": 1 }
+    { "token": "Experian", "companyName": "Experian India", "industry": "Fintech / Data / Software", "maxPages": 1 },
+    { "token": "AbbVie", "companyName": "AbbVie India", "industry": "Pharma / Biotech / Science", "maxPages": 1 },
+    { "token": "BlueberryDigitalLabs", "companyName": "Blueberry Labs", "industry": "Digital Media / Software", "maxPages": 1 },
+    { "token": "CreatingValues", "companyName": "Creating Values", "industry": "Consulting / HR / Ops", "maxPages": 1 }
   ],
   "workable": [
     { "token": "exponent-energy", "companyName": "Exponent Energy", "industry": "EV / Battery / Power Electronics / Embedded" },
     { "token": "seekho", "companyName": "Seekho", "industry": "EdTech / AI / Software" },
     { "token": "bestex-research", "companyName": "BestEx Research", "industry": "Fintech / Algorithmic Trading / Software" },
     { "token": "blue-machines-ai", "companyName": "Blue Machines AI", "industry": "Voice AI / ML / Software" },
-    { "token": "ai-accountant", "companyName": "AI Accountant", "industry": "Fintech / AI / Software" }
+    { "token": "ai-accountant", "companyName": "AI Accountant", "industry": "Fintech / AI / Software" },
+    { "token": "mercari-india", "companyName": "Mercari India", "industry": "E-commerce / Marketplace / Software" }
   ],
   "eightfold": [
     { "host": "careers.qualcomm.com", "domain": "qualcomm.com", "companyName": "Qualcomm", "industry": "Semiconductor / Wireless / Embedded / VLSI", "maxPages": 12, "pageDelayMs": 1500 },
@@ -159,7 +172,6 @@
     { "host": "eaton.eightfold.ai", "domain": "eaton.com", "companyName": "Eaton India", "industry": "Electrical / Power Management / Automation", "maxPages": 18 },
     { "host": "careers.lamresearch.com", "domain": "lamresearch.com", "companyName": "Lam Research", "industry": "Semiconductor Equipment / Hardware / Software", "maxPages": 14 },
     { "host": "jobs.ericsson.com", "domain": "ericsson.com", "companyName": "Ericsson India", "industry": "Telecom / 5G / Embedded / Networking", "maxPages": 10 },
-    { "host": "paypal.eightfold.ai", "domain": "paypal.com", "companyName": "PayPal India", "industry": "Fintech / Payments / Software", "maxPages": 8 },
     { "host": "morganstanley.eightfold.ai", "domain": "morganstanley.com", "companyName": "Morgan Stanley India", "industry": "Finance / Fintech / Software", "maxPages": 10 },
     { "host": "jobs.amdocs.com", "domain": "amdocs.com", "companyName": "Amdocs India", "industry": "Telecom Software / Cloud", "maxPages": 4 },
     { "host": "apply.careers.microsoft.com", "domain": "microsoft.com", "companyName": "Microsoft India", "industry": "Cloud / AI / Systems / Software / Hardware", "maxPages": 10, "pageDelayMs": 1200 }
@@ -174,6 +186,9 @@
     { "host": "hdjq.fa.us2.oraclecloud.com", "siteNumber": "CX_1", "companyName": "Emerson India", "careerJobBaseUrl": "https://hdjq.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job", "attributionUrl": "https://www.emerson.com/en/corporate/careers", "industry": "Electrical / Instrumentation / Automation / PLC", "maxPages": 14 },
     { "host": "eofe.fa.us2.oraclecloud.com", "siteNumber": "CX_1001", "companyName": "BNY India", "careerJobBaseUrl": "https://eofe.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job", "attributionUrl": "https://www.bny.com/corporate/global/en/about-us/careers.html", "industry": "Banking / Fintech / Software", "maxPages": 7 },
     { "host": "hdpc.fa.us2.oraclecloud.com", "siteNumber": "LateralHiring", "companyName": "Goldman Sachs India", "careerJobBaseUrl": "https://hdpc.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/LateralHiring/job", "attributionUrl": "https://www.goldmansachs.com/careers", "industry": "Finance / Engineering / Software", "maxPages": 8 }
+  ],
+  "phenom": [
+    { "host": "careers.tessolve.com", "lang": "en_in", "country": "in", "companyName": "Tessolve Semiconductor", "jobBaseUrl": "https://careers.tessolve.com/in/en/job", "attributionUrl": "https://careers.tessolve.com/in/en", "industry": "Semiconductor / VLSI / Embedded / PCB / Test", "maxPages": 5, "studentQueries": ["intern", "trainee", "apprentice", "fresher"] }
   ],
   "workday": [
     { "host": "nvidia.wd5.myworkdayjobs.com", "tenant": "nvidia", "site": "NVIDIAExternalCareerSite", "companyName": "NVIDIA", "industry": "Semiconductor / AI / GPU / Embedded", "maxPages": 10, "fetchInternQuery": true },
@@ -196,6 +211,7 @@
     { "host": "gevernova.wd5.myworkdayjobs.com", "tenant": "gevernova", "site": "Vernova_ExternalSite", "companyName": "GE Vernova", "industry": "Power / Electrical / Energy", "maxPages": 3, "fetchInternQuery": true },
     { "host": "geaerospace.wd5.myworkdayjobs.com", "tenant": "geaerospace", "site": "GE_ExternalSite", "companyName": "GE Aerospace", "industry": "Aerospace / Electrical / Mechanical", "maxPages": 2, "fetchInternQuery": true },
     { "host": "boeing.wd1.myworkdayjobs.com", "tenant": "boeing", "site": "EXTERNAL_CAREERS", "companyName": "Boeing India", "industry": "Aerospace / Avionics / Embedded / Software", "maxPages": 2, "fetchInternQuery": true },
+    { "host": "boeing.wd1.myworkdayjobs.com", "tenant": "boeing", "site": "INTERN", "companyName": "Boeing India", "industry": "Aerospace / Avionics / Materials / Engineering", "maxPages": 2, "fetchInternQuery": false },
     { "host": "rockwellautomation.wd1.myworkdayjobs.com", "tenant": "rockwellautomation", "site": "External_Rockwell_Automation", "companyName": "Rockwell Automation", "industry": "Industrial Automation / PLC / Electrical", "maxPages": 4, "fetchInternQuery": true },
     { "host": "valeo.wd3.myworkdayjobs.com", "tenant": "valeo", "site": "valeo_jobs", "companyName": "Valeo India", "industry": "Automotive / EV / Embedded", "maxPages": 10, "fetchInternQuery": true },
     { "host": "aptiv.wd5.myworkdayjobs.com", "tenant": "aptiv", "site": "APTIV_CAREERS", "companyName": "Aptiv India", "industry": "Automotive / AUTOSAR / Embedded", "maxPages": 10, "fetchInternQuery": true },
@@ -212,9 +228,12 @@
     { "host": "hp.wd5.myworkdayjobs.com", "tenant": "hp", "site": "ExternalCareerSite", "companyName": "HP India", "industry": "Hardware / Systems / Software", "maxPages": 5, "fetchInternQuery": true },
     { "host": "ciena.wd5.myworkdayjobs.com", "tenant": "ciena", "site": "Careers", "companyName": "Ciena India", "industry": "Optical Networking / Telecom", "maxPages": 2, "fetchInternQuery": true },
     { "host": "salesforce.wd12.myworkdayjobs.com", "tenant": "salesforce", "site": "External_Career_Site", "companyName": "Salesforce India", "industry": "Enterprise SaaS / Cloud", "maxPages": 8, "fetchInternQuery": true },
+    { "host": "salesforce.wd12.myworkdayjobs.com", "tenant": "salesforce", "site": "Futureforce_Internships", "companyName": "Salesforce India", "industry": "Enterprise SaaS / Cloud / Software", "maxPages": 2, "fetchInternQuery": false },
+    { "host": "salesforce.wd12.myworkdayjobs.com", "tenant": "salesforce", "site": "Futureforce_NewGradRoles", "companyName": "Salesforce India", "industry": "Enterprise SaaS / Cloud / Software", "maxPages": 2, "fetchInternQuery": false },
     { "host": "adobe.wd5.myworkdayjobs.com", "tenant": "adobe", "site": "external_experienced", "companyName": "Adobe India", "industry": "Software / Creative / AI", "maxPages": 3, "fetchInternQuery": true },
     { "host": "paypal.wd1.myworkdayjobs.com", "tenant": "paypal", "site": "jobs", "companyName": "PayPal India", "industry": "Fintech / Payments", "maxPages": 4, "fetchInternQuery": true },
     { "host": "visa.wd5.myworkdayjobs.com", "tenant": "visa", "site": "Visa", "companyName": "Visa India", "industry": "Fintech / Payments", "maxPages": 6, "fetchInternQuery": true },
+    { "host": "visa.wd5.myworkdayjobs.com", "tenant": "visa", "site": "Visa_Early_Careers", "companyName": "Visa India", "industry": "Fintech / Payments / Software", "maxPages": 2, "fetchInternQuery": false },
     { "host": "mastercard.wd1.myworkdayjobs.com", "tenant": "mastercard", "site": "CorporateCareers", "companyName": "Mastercard India", "industry": "Fintech / Payments", "maxPages": 5, "fetchInternQuery": true },
     { "host": "autodesk.wd1.myworkdayjobs.com", "tenant": "autodesk", "site": "Ext", "companyName": "Autodesk India", "industry": "CAD / Design Software", "maxPages": 2, "fetchInternQuery": true },
     { "host": "target.wd5.myworkdayjobs.com", "tenant": "target", "site": "targetcareers", "companyName": "Target India", "industry": "Retail / Tech / Ops", "maxPages": 6, "fetchInternQuery": true },
@@ -227,6 +246,15 @@
     { "host": "citi.wd5.myworkdayjobs.com", "tenant": "citi", "site": "2", "companyName": "Citi India", "industry": "Banking / Finance / Tech", "maxPages": 6, "fetchInternQuery": true },
     { "host": "db.wd3.myworkdayjobs.com", "tenant": "db", "site": "DBWebsite", "companyName": "Deutsche Bank India", "industry": "Banking / Finance / Tech", "maxPages": 6, "fetchInternQuery": true },
     { "host": "blackrock.wd1.myworkdayjobs.com", "tenant": "blackrock", "site": "BlackRock_Professional", "companyName": "BlackRock India", "industry": "Finance / FinTech", "maxPages": 2, "fetchInternQuery": true },
-    { "host": "fmr.wd1.myworkdayjobs.com", "tenant": "fmr", "site": "FidelityCareers", "companyName": "Fidelity Investments", "industry": "Finance / Tech", "maxPages": 2, "fetchInternQuery": true }
+    { "host": "fmr.wd1.myworkdayjobs.com", "tenant": "fmr", "site": "FidelityCareers", "companyName": "Fidelity Investments", "industry": "Finance / Tech", "maxPages": 2, "fetchInternQuery": true },
+    { "host": "motorolasolutions.wd5.myworkdayjobs.com", "tenant": "motorolasolutions", "site": "Careers", "companyName": "Motorola Solutions India", "industry": "Wireless / Embedded / Comms / Software", "maxPages": 5, "fetchInternQuery": true },
+    { "host": "genpact.wd108.myworkdayjobs.com", "tenant": "genpact", "site": "campussite", "companyName": "Genpact India", "industry": "IT Services / AI / Analytics / Ops", "maxPages": 6, "fetchInternQuery": true },
+    { "host": "revvity.wd103.myworkdayjobs.com", "tenant": "revvity", "site": "External", "companyName": "Revvity India", "industry": "Health Sciences / Instrumentation / Software", "maxPages": 3, "fetchInternQuery": true },
+    { "host": "pg.wd5.myworkdayjobs.com", "tenant": "pg", "site": "1000", "companyName": "Procter & Gamble India", "industry": "FMCG / R&D / Engineering / Ops", "maxPages": 3, "fetchInternQuery": true },
+    { "host": "iqvia.wd1.myworkdayjobs.com", "tenant": "iqvia", "site": "IQVIA", "companyName": "IQVIA India", "industry": "Life Sciences / Data / Analytics / Software", "maxPages": 5, "fetchInternQuery": true },
+    { "host": "amgen.wd1.myworkdayjobs.com", "tenant": "amgen", "site": "Careers", "companyName": "Amgen India", "industry": "Biotech / Data / AI / Software", "maxPages": 6, "fetchInternQuery": true },
+    { "host": "rollsroyce.wd3.myworkdayjobs.com", "tenant": "rollsroyce", "site": "professional", "companyName": "Rolls-Royce India", "industry": "Aerospace / Power / Mechanical / Electrical", "maxPages": 3, "fetchInternQuery": true },
+    { "host": "dow.wd1.myworkdayjobs.com", "tenant": "dow", "site": "ExternalCareers", "companyName": "Dow India", "industry": "Chemicals / Materials / Engineering / IT", "maxPages": 3, "fetchInternQuery": true },
+    { "host": "path.wd1.myworkdayjobs.com", "tenant": "path", "site": "External", "companyName": "PATH India", "industry": "Global Health / Digital Health / AI", "maxPages": 2, "fetchInternQuery": true }
   ]
 }

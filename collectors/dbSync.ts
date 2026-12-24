@@ -13,6 +13,7 @@ const ATS_SOURCES = new Set([
   "workday",
   "eightfold",
   "oracle_hcm",
+  "phenom",
   "amazon_jobs",
 ]);
 

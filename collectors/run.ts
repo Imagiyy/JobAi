@@ -9,6 +9,7 @@ import { jobicyConnector } from "./sources/jobicy";
 import { joobleConnector } from "./sources/jooble";
 import { leverConnector } from "./sources/lever";
 import { oracleHcmConnector } from "./sources/oracle_hcm";
+import { phenomConnector } from "./sources/phenom";
 import { remoteOkConnector } from "./sources/remoteok";
 import { remotiveConnector } from "./sources/remotive";
 import { smartRecruitersConnector } from "./sources/smartrecruiters";
@@ -26,6 +27,7 @@ const CONNECTORS: Record<string, SourceConnector> = {
   workday: workdayConnector,
   eightfold: eightfoldConnector,
   oracle_hcm: oracleHcmConnector,
+  phenom: phenomConnector,
   amazon_jobs: amazonJobsConnector,
   himalayas: himalayasConnector,
   jobicy: jobicyConnector,

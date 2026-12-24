@@ -118,7 +118,7 @@ export function getCanonicalDomain(listing: ClassifiableListing): CanonicalDomai
 
   // 5. Cybersecurity & Networking / Telecom
   if (
-    /\b(cybersecurity|cyber\s+security|infosec|appsec|soc analyst|iam\b|identity\b|zero trust|devsecops|security engineer|security architect|network engineer|telecom|5g\b|optical|wi-fi|bluetooth|wireless|modem|routing|switching|packet|firewall|cryptograph|penetration test)\b/.test(
+    /\b(cybersecurity|cyber\s+security|infosec|appsec|soc analyst|iam\b|identity\b|zero trust|devsecops|security engineer|security architect|security researcher|security consultant|threat advisor|threat intel|offensive security|network engineer|telecom|5g\b|optical|wi-fi|bluetooth|wireless|modem|routing|switching|packet|firewall|cryptograph|penetration test)\b/.test(
       primary
     )
   ) {
@@ -145,7 +145,7 @@ export function getCanonicalDomain(listing: ClassifiableListing): CanonicalDomai
 
   // 8. Product & Design
   if (
-    /\b(product manager|product management|product design|product owner|product commercialization|ux\b|ui\b|designer|graphic|creative|brand|animation|illustrator|copywriter|user research|content design)\b/.test(
+    /\b(product manager|product management|product design|product owner|product commercialization|industrial design|experience design|ux\b|ui\b|designer|graphic|creative|brand|animation|illustrator|copywriter|user research|content design)\b/.test(
       primary
     )
   ) {
